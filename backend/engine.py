@@ -1,16 +1,17 @@
 """Deterministic marking. Marks are accumulated as integer thirds."""
 
-import json
 import re
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
+from .papers import load_questions
+
 ROOT = Path(__file__).resolve().parents[1]
-QUESTIONS = {
-    q["id"]: q
-    for file in ("papers", "drills")
-    for q in json.loads((ROOT / f"data/{file}.json").read_text(encoding="utf-8"))
-}
+QUESTIONS = {q["id"]: q for q in load_questions()}
+PAPERS = {}
+for q in QUESTIONS.values():
+    if "paper" in q:
+        PAPERS.setdefault(q["paper"], []).append(q["id"])
 CATALOG = [
     {k: v for k, v in q.items() if k not in {"answer", "why", "key"}}
     for q in QUESTIONS.values()
@@ -52,7 +53,7 @@ def grade(q, value):
         ok = any(matches(option) for option in answer.split(" OR "))
         result = "correct" if ok else "wrong"
         if not ok:
-            thirds = -q["marks"] if q["kind"] == "MCQ" else 0
+            thirds = -q["marks"] if q["kind"] == "MCQ" and not q.get("requires") else 0
     return {
         "result": result,
         "thirds": thirds,
@@ -64,6 +65,16 @@ def grade(q, value):
 
 def complete(attempt, now):
     items = {i: grade(QUESTIONS[i], attempt["answers"].get(i, "")) for i in attempt["ids"]}
+    for ident, verdict in items.items():
+        first = QUESTIONS[ident].get("requires")
+        if not first:
+            continue
+        if first in items and items[first]["result"] not in ("correct", "bonus"):
+            verdict.update(
+                result="blocked",
+                thirds=0,
+                why="The first linked question must be correct for this answer to earn marks.",
+            )
     attempt.update(
         revealed=items,
         score=round(sum(x["thirds"] for x in items.values()) / 3, 2),

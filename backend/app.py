@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .archive import NOTE_IDS, router
-from .engine import CATALOG, QUESTIONS, ROOT, complete, grade, valid
+from .engine import CATALOG, PAPERS, QUESTIONS, ROOT, complete, grade, valid
 
 DB = Path(os.getenv("GATE_DB", ROOT / "study.sqlite"))
 hasher = PasswordHasher()
@@ -228,6 +228,7 @@ def journal(data: Journal, request: Request):
 class Start(BaseModel):
     ids: list[str] = Field(min_length=1, max_length=65)
     minutes: int = Field(ge=0, le=180)
+    paper: str | None = None
     title: str = Field(min_length=1, max_length=80)
 
 
@@ -239,9 +240,18 @@ def start(body: Start, request: Request):
             len(set(body.ids)) == len(body.ids) and all(i in QUESTIONS for i in body.ids),
             "Invalid set",
         )
+        if body.paper:
+            require(
+                body.minutes == 180
+                and PAPERS.get(body.paper) == body.ids
+                and len(body.ids) == 65,
+                "Invalid full paper",
+            )
         t = now()
         a = {
             "token": secrets.token_hex(12),
+            "paper": body.paper,
+            "visited": [body.ids[0]],
             "title": body.title,
             "ids": body.ids,
             "index": 0,
@@ -295,6 +305,7 @@ def update(body: Update, request: Request):
         )
         a.update(
             index=body.index,
+            visited=list(dict.fromkeys([*a.get("visited", []), ids[body.index]])),
             flags=body.flags,
             answers=body.answers,
             version=a["version"] + 1,

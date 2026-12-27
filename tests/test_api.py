@@ -6,7 +6,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from backend import app as api
-from backend.engine import QUESTIONS, grade, valid
+from backend.engine import PAPERS, QUESTIONS, grade, valid
 
 
 class Grading(unittest.TestCase):
@@ -59,16 +59,83 @@ class Sessions(unittest.TestCase):
     def update(self, a, action="save", status=200, **changes):
         return self.post("update", status, **{**a, **changes, "action": action})
 
-    def test_five_complete_papers(self):
-        for year in range(2022, 2027):
-            qs = [q for q in QUESTIONS.values() if q["year"] == year]
-            self.assertEqual([q["number"] for q in qs], list(range(1, 66)))
-            answers = {q["id"]: q["answer"].split()[0] for q in qs if q["answer"] != "MTA"}
-            run = self.start(180, [q["id"] for q in qs])
-            result = self.update(run, "submit", answers=answers)
-            self.assertEqual(result["score"], 100)
-            self.assertEqual(result["maximum"], 100)
-        self.assertEqual(len(self.state()["history"]), 5)
+    def test_full_paper_contract(self):
+        self.assertEqual(len(PAPERS), 36)
+        for code, ids in PAPERS.items():
+            with self.subTest(code=code):
+                qs = [QUESTIONS[i] for i in ids]
+                self.assertEqual([q["number"] for q in qs], list(range(1, 66)))
+                self.assertEqual(
+                    [q["marks"] for q in qs], [1] * 5 + [2] * 5 + [1] * 25 + [2] * 30
+                )
+                self.assertEqual(
+                    [q["subject"] == 9 for q in qs], [True] * 10 + [False] * 55
+                )
+                answers = {
+                    q["id"]: q["answer"].split()[0] for q in qs if q["answer"] != "MTA"
+                }
+                run = self.post("start", title=code, paper=code, minutes=180, ids=ids)
+                self.assertEqual(run["end"] - run["started"], 10800000)
+                self.assertEqual(run["visited"], ids[:1])
+                result = self.update(run, "submit", answers=answers)
+                self.assertEqual(result["score"], 100)
+                self.assertEqual(result["maximum"], 100)
+
+    def test_invalid_paper_timing_or_question_order(self):
+        ids = PAPERS["mock-02"]
+        for minutes, selection in [(10, ids), (180, ids[::-1]), (180, ids[:-1])]:
+            self.post(
+                "start",
+                400,
+                title="Full paper",
+                minutes=minutes,
+                ids=selection,
+                paper="mock-02",
+            )
+
+    def test_linked_answer_requires_its_prerequisite(self):
+        ids = PAPERS["2012"]
+        first, second = ids[61:63]
+        self.assertEqual(QUESTIONS[second]["requires"], first)
+        for a, b, expected in [
+            ("", "correct", "blocked"),
+            ("wrong", "correct", "blocked"),
+            ("correct", "wrong", "wrong"),
+            ("correct", "correct", "correct"),
+        ]:
+            answers = {}
+            for i, mode in [(first, a), (second, b)]:
+                if mode:
+                    key = QUESTIONS[i]["answer"]
+                    answers[i] = (
+                        key if mode == "correct" else next(x for x in "ABCD" if x != key)
+                    )
+            run = self.start(180, ids)
+            verdict = self.update(run, "submit", answers=answers)["revealed"][second]
+            self.assertEqual(verdict["result"], expected)
+            self.assertEqual(verdict["thirds"], 6 if expected == "correct" else 0)
+
+    def test_original_papers(self):
+        prompts = set()
+        for n in range(1, 11):
+            qs = [QUESTIONS[i] for i in PAPERS[f"mock-{n:02}"]]
+            self.assertEqual(sum(q["marks"] for q in qs if q["subject"] == 8), 13)
+            self.assertEqual({q["kind"] for q in qs}, {"MCQ", "MSQ", "NAT"})
+            for q in qs:
+                prompts.add(q["text"])
+                self.assertTrue(q["why"])
+                if q["kind"] != "NAT":
+                    self.assertEqual(len(set(q["options"])), 4)
+                else:
+                    self.assertTrue(valid(q, q["answer"]))
+                if q["topic"] == "PN junction":
+                    from decimal import ROUND_HALF_UP, Decimal
+
+                    expected = (Decimal(25) / (4 * (n + 2))).quantize(
+                        Decimal("0.01"), rounding=ROUND_HALF_UP
+                    )
+                    self.assertEqual(Decimal(q["answer"]), expected)
+        self.assertEqual(len(prompts), 650)
 
     def test_timer_does_not_allow_late_edits(self):
         for q in self.start_state["catalog"]:
@@ -129,3 +196,23 @@ class Archive(unittest.TestCase):
         client = TestClient(api.app)
         for url in ("/api/paper/2017-3/1", "/api/paper/2014/0", "/api/paper/2012/17"):
             self.assertEqual(client.get(url).status_code, 404)
+
+
+@unittest.skipUnless(
+    (api.ROOT / "papers" / "2013.pdf").exists(), "requires imported papers"
+)
+class ArchiveImages(unittest.TestCase):
+    def test_shared_material_across_page_break(self):
+        from io import BytesIO
+
+        from PIL import Image
+
+        from backend.archive import question_image
+
+        for code in ["2013-1", "2013-4"]:
+            # The linked pair starts on one page, with the next prompt on the following page.
+            def height(number, code=code):
+                with Image.open(BytesIO(question_image(code, number).body)) as im:
+                    return im.height
+
+            self.assertGreater(height(63), height(62) + 300)
