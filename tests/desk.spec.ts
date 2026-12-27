@@ -260,6 +260,18 @@ test("CBT preserves saved responses and flags through reload and grades marked a
   await button(p, "Confirm submission").click();
   await expect(p.locator(".big")).toHaveText("1 / 100 marks");
   await expect(p.getByText(/Topics to revisit/)).toBeVisible();
+  await button(p, "Flagged 2").click();
+  await expect(p.locator("summary:visible")).toHaveCount(2);
+  await expect(p.locator("summary:visible .qTime")).toHaveCount(2);
+  await button(p, "Correct 1").click();
+  await expect(p.locator("summary:visible")).toHaveCount(1);
+  await button(p, "Mock tests").click();
+  await expect(p.getByText("Last 1 · Best 1 / 100 · 1 attempt")).toBeVisible();
+  await button(p, "Last report").click();
+  await expect(p.locator("summary:visible")).toHaveCount(65);
+  await button(p, "Flagged 2").click();
+  await button(p, "Practice selection (2)").click();
+  await expect(p.getByText("Question 1 of 2")).toBeVisible();
 });
 test("earlier archive CBT renders paper images on mobile", async ({
   page: p,

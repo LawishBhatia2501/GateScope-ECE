@@ -60,6 +60,11 @@ import {
   titleFor,
   Breakdown,
 } from "./CBT";
+import {
+  ReviewTools,
+  selectedQuestions,
+  type ReviewFilter,
+} from "./ReviewTools";
 import { Archive } from "./Archive";
 
 const nav = [
@@ -171,6 +176,7 @@ function App() {
     [sample, sampleAt] = useState(12),
     [mode, auth] = useState("register");
   const delta = useRef(0);
+  const [reviewFilter, filterReview] = useState<ReviewFilter>("All");
   const [pendingPaper, prepare] = useState("");
   function go(next: Page) {
     openMenu(false);
@@ -179,6 +185,7 @@ function App() {
     window.scrollTo(0, 0);
   }
   function inspect(r: Report) {
+    filterReview("All");
     setReport(r);
     go("report");
   }
@@ -381,6 +388,10 @@ function App() {
         .filter((id) => missed(report.revealed[id]))
         .map((id) => map[id])
     : [];
+  const completedPapers = new Set(
+    history.flatMap((r) => (r.paper ? [r.paper] : [])),
+  ).size;
+  const visibleIds = report ? selectedQuestions(report, reviewFilter) : [];
   const authButton = (
     <button
       className="btn"
@@ -1084,6 +1095,10 @@ function App() {
               <div className="layout">
                 <div className="stack">
                   <Papers
+                    history={history}
+                    active={active}
+                    review={inspect}
+                    resume={() => go("session")}
                     papers={Array.from(
                       new Set(
                         catalog.flatMap((q) => (q.paper ? [q.paper] : [])),
@@ -1117,6 +1132,16 @@ function App() {
                   </section>
                 </div>
                 <div className="panel">
+                  <h3>Your full papers</h3>
+                  <div className="progressTotals">
+                    <strong>{completedPapers}</strong> / 36 completed
+                  </div>
+                  <div className="bar">
+                    <div
+                      style={{ width: (completedPapers / 36) * 100 + "%" }}
+                    />
+                  </div>
+                  <hr />
                   <h3>Before you begin</h3>
                   <p>
                     The timer keeps running when you leave. In a full paper, use
@@ -1214,16 +1239,22 @@ function App() {
                     {report.score} <em>/ {report.maximum} marks</em>
                   </div>
                   <div className="actions">
-                    {Object.entries(names).map(([k, t]) => (
-                      <span className={"tag " + k} key={k}>
-                        {t} ·{" "}
-                        {
-                          Object.values(report.revealed).filter(
-                            (v) => v.result === k,
-                          ).length
-                        }
-                      </span>
-                    ))}
+                    {Object.entries(names)
+                      .filter(([k]) =>
+                        Object.values(report.revealed).some(
+                          (v) => v.result === k,
+                        ),
+                      )
+                      .map(([k, t]) => (
+                        <span className={"tag " + k} key={k}>
+                          {t} ·{" "}
+                          {
+                            Object.values(report.revealed).filter(
+                              (v) => v.result === k,
+                            ).length
+                          }
+                        </span>
+                      ))}
                   </div>
                 </div>
                 {missList.length > 0 && (
@@ -1237,18 +1268,43 @@ function App() {
                 )}
               </section>
               {report.paper && <Breakdown report={report} map={map} />}
-              <h2 className="section">Question review</h2>
+              <ReviewTools
+                report={report}
+                filter={reviewFilter}
+                change={filterReview}
+                retry={() =>
+                  start(
+                    visibleIds.map((id) => map[id]),
+                    0,
+                    "Review · " + reviewFilter,
+                  )
+                }
+              />
+
               <div className="list">
                 {report.ids.map((id, i) => {
                   const q = map[id],
                     v = report.revealed[id];
                   return (
-                    <details className="panel" key={id}>
+                    <details
+                      hidden={!visibleIds.includes(id)}
+                      className="panel"
+                      key={id}
+                    >
                       <summary>
                         <b>
                           {i + 1}. {q.topic}
                         </b>{" "}
                         · {label(q)}{" "}
+                        {report.flags.includes(id) && (
+                          <span className="badge">Flagged</span>
+                        )}
+                        {report.elapsed?.[id] != null && (
+                          <span className="qTime">
+                            <Clock3 />
+                            {duration(Math.round(report.elapsed[id] / 1000))}
+                          </span>
+                        )}
                         <span className={"tag " + v.result}>
                           {names[v.result]}
                         </span>

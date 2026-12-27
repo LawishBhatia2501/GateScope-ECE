@@ -62,6 +62,7 @@ export type Verdict = {
 export type Run = {
   paper?: string;
   visited?: string[];
+  elapsed?: Record<string,number>;
   token: string;
   title: string;
   ids: string[];

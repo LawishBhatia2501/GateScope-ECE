@@ -1368,3 +1368,59 @@ summary .tag {
   letter-spacing: 0.15em;
   line-height: 1;
 }
+.progressTotals {
+  margin: 12px 0 6px;
+  color: var(--muted);
+}
+.progressTotals strong {
+  font: 800 26px var(--heading);
+  color: var(--blue);
+}
+.reviewTools {
+  margin-bottom: 18px;
+}
+.reviewFilters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.reviewFilters button {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  border-radius: 9px;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  font-weight: 650;
+  font-size: 14px;
+}
+.reviewFilters b {
+  font-size: 12px;
+  border-radius: 6px;
+  padding: 1px 6px;
+  background: var(--soft);
+  color: var(--ink);
+}
+.reviewFilters button[aria-pressed="true"] {
+  background: var(--blue);
+  color: var(--panel);
+  border-color: var(--blue);
+}
+.reviewFilters button:hover {
+  border-color: var(--blue);
+}
+.qTime {
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  margin-left: 10px;
+}
+.qTime svg {
+  width: 15px;
+  height: 15px;
+}

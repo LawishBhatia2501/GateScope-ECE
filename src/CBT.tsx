@@ -49,12 +49,27 @@ export function titleFor(code: string) {
 }
 export function Library({
   papers,
+  history,
+  active,
+  review,
+  resume,
   pick,
 }: {
   papers: string[];
+  history: Report[];
+  active: Run | null;
+  review: (r: Report) => void;
+  resume: () => void;
   pick: (code: string) => void;
 }) {
-  const [view, set] = useState("recent");
+  const latest = active?.paper || history.find((r) => r.paper)?.paper;
+  const [view, set] = useState(
+    latest?.startsWith("mock")
+      ? "original"
+      : latest && +latest.slice(0, 4) < 2022
+        ? "older"
+        : "recent",
+  );
   const tabs = [
     ["recent", "2022–2026"],
     ["older", "2012–2021"],
@@ -91,23 +106,55 @@ export function Library({
           different values and shuffled choices.
         </p>
       )}
-      {choices.map((code) => (
-        <section key={code} className="panel row">
-          <div className="flex">
-            <span className="ico blue">
-              <FileText />
-            </span>
-            <div>
-              <h3>{titleFor(code)}</h3>
-              <p>65 questions · 100 marks · 180 min</p>
-              {code.startsWith("2013") && <small>Provisional scoring</small>}
+      {choices.map((code) => {
+        const past = history.filter((r) => r.paper === code);
+        const current = active?.paper === code;
+        return (
+          <section key={code} className="panel row">
+            <div className="flex">
+              <span className="ico blue">
+                <FileText />
+              </span>
+              <div>
+                <h3>{titleFor(code)}</h3>
+                <p>65 questions · 100 marks · 180 min</p>
+                {code.startsWith("2013") && <small>Provisional scoring</small>}
+                {past.length > 0 && (
+                  <small>
+                    Last {past[0].score} · Best{" "}
+                    {Math.max(...past.map((r) => r.score))} / 100 ·{" "}
+                    {past.length} {past.length === 1 ? "attempt" : "attempts"}
+                  </small>
+                )}
+                {current && (
+                  <small>
+                    In progress ·{" "}
+                    {Object.values(active.answers).filter(Boolean).length} saved
+                  </small>
+                )}
+              </div>
             </div>
-          </div>
-          <button className="btn primary" onClick={() => pick(code)}>
-            Start paper <ChevronRight />
-          </button>
-        </section>
-      ))}
+            <div className="actions">
+              {past.length > 0 && (
+                <button className="link" onClick={() => review(past[0])}>
+                  Last report
+                </button>
+              )}
+              <button
+                className="btn primary"
+                onClick={current ? resume : () => pick(code)}
+              >
+                {current
+                  ? "Continue paper"
+                  : past.length
+                    ? "Retake paper"
+                    : "Start paper"}{" "}
+                <ChevronRight />
+              </button>
+            </div>
+          </section>
+        );
+      })}
     </div>
   );
 }
