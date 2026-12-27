@@ -33,7 +33,15 @@ jobs:
           .venv/bin/python scripts/import_archive.py
           git diff --exit-code data/papers.json
           npm run build
-      - name: Test study flows
+      - name: Select the runner browser
+        timeout-minutes: 3
         run: |
-          npx playwright install --with-deps chromium
-          npm test
+          if chrome=$(command -v google-chrome); then
+            "$chrome" --version
+            echo "CHROMIUM_PATH=$chrome" >> "$GITHUB_ENV"
+          else
+            npx playwright install --only-shell chromium
+          fi
+      - name: Test study flows
+        timeout-minutes: 5
+        run: npm test
