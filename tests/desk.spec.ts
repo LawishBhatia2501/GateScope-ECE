@@ -318,3 +318,17 @@ test("numerical keypad, MSQ and timeout use the last saved answers", async ({
   await p.clock.setFixedTime(new Date(Date.now() + 181 * 60 * 1000));
   await expect(p.locator(".big")).toHaveText("2 / 100 marks");
 });
+
+test("2015 questions decode in a web browser without the printed key", async ({
+  page: p,
+}) => {
+  for (const session of [1, 2, 3]) {
+    const width = await p.evaluate(async (session) => {
+      const img = new Image();
+      img.src = "/api/item/2015-" + session + "/11";
+      await img.decode();
+      return img.naturalWidth;
+    }, session);
+    expect(width).toBeGreaterThan(200);
+  }
+});

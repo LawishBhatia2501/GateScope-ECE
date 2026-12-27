@@ -72,8 +72,13 @@ def question_image(code: str, number: int):
         if year == "2015":
             # Every question is a separate embedded image. The four answer markers
             # and the numerical solution in the parent PDF must stay hidden.
-            image = doc.extract_image(extra[0])
-            return Response(image["image"], media_type="image/" + image["ext"])
+            # The embedded JPX format cannot be displayed in Chromium or Firefox.
+            pixmap = pymupdf.Pixmap(doc, extra[0])
+            return Response(
+                pixmap.tobytes("png"),
+                media_type="image/png",
+                headers={"Cache-Control": "private, max-age=86400"},
+            )
         start = (pg, y)
         stop = min(
             ((r[0], r[1]) for r in rows if (r[0], r[1]) > start), default=(pg + 1, 0)

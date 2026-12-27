@@ -2,13 +2,15 @@
 
 [![GateScope checks](https://github.com/LawishBhatia2501/GateScope-ECE/actions/workflows/checks.yml/badge.svg)](https://github.com/LawishBhatia2501/GateScope-ECE/actions/workflows/checks.yml)
 
+**[Open the live demo ↗](https://gatescope-ece.vercel.app)** · Start as a guest or sign in to save your progress.
+
 Practice GATE Electronics and Communication Engineering questions by topic, take a timed paper and turn mistakes into a personal revision list.
 
 ![GateScope study desk with subject progress, sampling lab and daily goal](docs/desk.png)
 
 ## Start studying
 
-The **15-year archive covers GATE EC 2012–2026**. Choose a full paper from any year, filter 325 questions from 2022–2026 by topic or study the 486 archived pages from 2012–2021. You can start as a guest. Create a local account to keep your progress across sign-ins.
+The **15-year archive covers GATE EC 2012–2026**. Choose a full paper from any year, filter 325 questions from 2022–2026 by topic or study the 486 archived pages from 2012–2021. You can start as a guest. Create an account to keep your progress across sign-ins.
 
 1. Open **Study guide → Signals & Systems → Sampling theorem**. Change the two frequencies and watch the samples move.
 2. Choose **Topic PYQs** to practice the four sampling questions. Check an answer for immediate feedback, or use **Timed set** to keep the key hidden.
@@ -44,6 +46,10 @@ In **Mock tests**, choose a year group or **10 original mocks**. Select **Start 
 
 ![Fifteen years of GATE EC papers](docs/archive.png)
 
+## Review your progress
+
+Each full paper lists your last score, best score and number of attempts. Open **Last report** to review your answers or try the paper again. Use **Flagged**, **Incorrect**, **Skipped** or **Over 3 min** in a report to build a focused practice set. Filters appear when matching questions exist. Time per question includes revisits and time away while that question was open.
+
 ## Run locally
 
 Use **Python 3.12** and **Node.js 22.12+** with npm for a source checkout. Download or clone the source, then run the following command in the project folder.
@@ -58,13 +64,19 @@ The first run creates a virtual environment, installs dependencies, downloads th
 
 ### Data and privacy
 
-Progress lives in `study.sqlite` on the computer running the app. To back it up, stop the server and copy that file. Set `GATE_DB` to use a different path. Guest access relies on a 30-day cookie. Register before clearing browser data or switching accounts. This local edition has no password recovery or hosted sync.
+For a local installation, progress lives in `study.sqlite` on the computer running the app. To back it up, stop the server and copy that file. Set `GATE_DB` to use a different path. Guest access relies on a 30-day cookie. Register before clearing browser data or switching accounts. Local accounts and scores are separate from the live demo. There is no automatic sync or password recovery.
 
-GateScope is intended to run on localhost. Before offering a public service, review content permissions, add login throttling and account recovery, enforce HTTPS and arrange durable database backups.
+On the live demo, the FastAPI backend stores account and study data in Neon PostgreSQL. Session cookies use HTTPS and are unavailable to JavaScript. Sign-in and registration share a limit of 20 attempts per five minutes per client address. Use a unique password and avoid sensitive information in study notes.
+
+### Deploy to Vercel
+
+Import the repository as a Vite project and connect an isolated PostgreSQL database through `DATABASE_URL` in Vercel. Keep database credentials server-side. Give preview deployments a separate database if you enable them. The production function runs in Singapore.
+
+`scripts/vercel-build.sh` downloads official sources and prepares the question bank before Vite builds the client. `api/index.py` exposes the Python backend. The first database request creates the tables. For local PostgreSQL testing, set `GATESCOPE_DATABASE_URL` to a disposable database and install `requirements.txt`.
 
 ## Development
 
-React and TypeScript render the study desk. FastAPI serves the built client and a same-origin JSON API. SQLite stores attempts and notes. Passwords are hashed with Argon2. Each autosave carries a version so a stale tab cannot overwrite a newer answer.
+React and TypeScript render the study desk. FastAPI serves the built client and a same-origin JSON API. SQLite serves local installations and PostgreSQL serves Vercel. Passwords are hashed with Argon2. Each autosave carries a version so a stale tab cannot overwrite a newer answer.
 
 The server uses integer thirds for MCQ penalties and decimal comparisons for accepted NAT intervals. MSQs require an exact set. Alternate final keys and marks awarded to everyone are handled explicitly. Expired tests use the last saved answers, even when the next request arrives after the deadline.
 
