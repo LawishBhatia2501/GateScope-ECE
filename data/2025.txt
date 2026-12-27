@@ -1,0 +1,65 @@
+9 Verbal analogies
+9 English grammar
+9 Geometric progressions
+9 Spatial reasoning
+9 Graphs of functions
+9 Sentence completion
+9 Geometric probability
+9 Logical arrangements
+9 Data interpretation
+9 Percentages
+8 Matrix rank
+8 Convergence of series
+8 Conditional probability
+7 Frequency modulation
+7 AWGN channel capacity
+5 Nyquist stability
+0 Discrete-time LTI systems
+0 Fourier transform
+1 Nodal analysis
+1 AC admittance
+2 BJT small-signal gain
+2 BJT biasing
+3 Majority logic
+3 Combinational circuits
+8 Maxima and minima
+5 Root locus
+0 Z-transform and DTFT
+7 Bandlimited modulation
+2 Ideal op-amps
+2 MOSFET amplifiers
+4 Semiconductor doping
+8 Differential equations
+7 Linear block codes
+1 Bandpass filters
+3 Weighted-resistor DAC
+5 Feedback controllers
+5 Routh stability
+0 Sampling theorem
+1 Sinusoidal steady state
+1 Two-port networks
+7 Symbol detection
+7 Random processes
+2 MOSFET small-signal gain
+3 ADC sampling
+3 Flip-flops
+4 Intrinsic conductivity
+2 BJT circuits
+4 Einstein relation
+6 Surface charge
+6 Current density
+8 Definite integrals
+8 Complex integration
+5 State space
+7 Source entropy
+0 Fourier series
+5 Signal flow graphs
+2 Diode transfer curves
+8 Expectation
+8 Vector projection
+8 Joint probability
+2 Diode circuits
+3 Sequential timing
+4 PN junction
+6 Transmission lines
+6 Faraday’s law

@@ -1,0 +1,82 @@
+[
+  {
+    "id": "lab-1",
+    "number": 1,
+    "year": 0,
+    "subject": 0,
+    "topic": "Sampling theorem",
+    "kind": "MCQ",
+    "marks": 1,
+    "answer": "C",
+    "text": "A baseband signal has frequency components at 1 kHz and 4 kHz. What is its Nyquist rate?",
+    "options": [
+      "2 kHz",
+      "5 kHz",
+      "8 kHz",
+      "10 kHz"
+    ],
+    "why": "The highest frequency is 4 kHz. Twice that is 8 kHz. Adding the frequencies gives the wrong quantity."
+  },
+  {
+    "id": "lab-2",
+    "number": 2,
+    "year": 0,
+    "subject": 0,
+    "topic": "Sampling theorem",
+    "kind": "NAT",
+    "marks": 2,
+    "answer": "8",
+    "text": "A signal is sampled every 125 microseconds. Enter the sampling frequency in kHz.",
+    "options": null,
+    "why": "The sampling frequency is 1 / Tₛ. Here 1 / (125 × 10⁻⁶ s) = 8000 Hz = 8 kHz."
+  },
+  {
+    "id": "lab-3",
+    "number": 3,
+    "year": 0,
+    "subject": 0,
+    "topic": "Sampling theorem",
+    "kind": "MSQ",
+    "marks": 2,
+    "answer": "CD",
+    "text": "A real low-pass signal extends from DC to 3 kHz. Which sampling frequencies are strictly above its Nyquist rate?",
+    "options": [
+      "4 kHz",
+      "6 kHz",
+      "7 kHz",
+      "12 kHz"
+    ],
+    "why": "The Nyquist rate is 6 kHz. The word strictly excludes 6 kHz, so select both 7 and 12 kHz."
+  },
+  {
+    "id": "lab-4",
+    "number": 4,
+    "year": 0,
+    "subject": 0,
+    "topic": "Sampling theorem",
+    "kind": "MCQ",
+    "marks": 1,
+    "answer": "B",
+    "text": "A 7 kHz cosine is sampled at 10 kHz. Which frequency appears after ideal baseband reconstruction?",
+    "options": [
+      "2 kHz",
+      "3 kHz",
+      "5 kHz",
+      "7 kHz"
+    ],
+    "why": "Subtract the nearest multiple of the sampling frequency. The alias frequency is |7 − 10| = 3 kHz."
+  },
+  {
+    "id": "lab-5",
+    "number": 5,
+    "year": 0,
+    "subject": 0,
+    "topic": "Sampling theorem",
+    "kind": "NAT",
+    "marks": 2,
+    "answer": "6000",
+    "text": "A low-pass signal has a highest angular frequency of 6000π rad/s. Enter the Nyquist rate in Hz.",
+    "options": null,
+    "why": "Divide angular frequency by 2π to get 3000 Hz. Double it to obtain a Nyquist rate of 6000 samples per second."
+  }
+]
