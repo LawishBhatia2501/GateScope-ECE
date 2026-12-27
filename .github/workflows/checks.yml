@@ -30,6 +30,7 @@ jobs:
       - name: Build UI and check paper index
         run: |
           .venv/bin/python scripts/import_papers.py
+          .venv/bin/python scripts/import_archive.py
           git diff --exit-code data/papers.json
           npm run build
       - name: Test study flows

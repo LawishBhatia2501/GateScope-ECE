@@ -1307,3 +1307,64 @@ summary .tag {
     top: 90px;
   }
 }
+.yearGrid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 20px 0 32px;
+}
+.yearCard {
+  padding: 18px;
+}
+.yearCard .row > svg {
+  color: var(--muted);
+}
+.yearCard h3 {
+  font-size: 24px;
+  margin: 12px 0 4px;
+}
+.yearCard:hover {
+  border-color: var(--blue);
+}
+.reader select {
+  width: auto;
+}
+.reader .sheet img {
+  max-height: none;
+}
+.reader textarea {
+  min-height: 140px;
+}
+.reader .row .btn {
+  padding-inline: 10px;
+}
+@media (min-width: 1050px) and (min-height: 760px) {
+  .reader > .panel:last-child {
+    position: sticky;
+    top: 90px;
+  }
+}
+@media (max-width: 1160px) {
+  .yearGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 680px) {
+  .yearGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .yearCard {
+    padding: 14px;
+  }
+  .reader .row select {
+    max-width: 145px;
+    padding-inline: 5px;
+  }
+}
+.brand strong small {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.15em;
+  line-height: 1;
+}

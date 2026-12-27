@@ -34,7 +34,7 @@ export const symbols = [
   Sigma,
   Shapes,
 ];
-export const years = [2026, 2025, 2024];
+export const years = [2026, 2025, 2024, 2023, 2022];
 export type Q = {
   id: string;
   number: number;
@@ -82,6 +82,7 @@ export type State = {
 export type Page =
   | "desk"
   | "bank"
+  | "archive"
   | "lab"
   | "mock"
   | "revision"

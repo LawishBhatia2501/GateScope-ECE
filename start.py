@@ -39,6 +39,9 @@ def prepare(rebuild):
     if not marker.is_file() or marker.read_bytes() != inputs:
         run(PYTHON, "-m", "pip", "install", "-r", requirements)
         marker.write_bytes(inputs)
+    archive = json.loads((ROOT / "data/archive.json").read_text())
+    if any(not (ROOT / "papers" / (entry["id"] + ".pdf")).is_file() for entry in archive):
+        run(PYTHON, "scripts/import_archive.py")
     if compile_client:
         npm = shutil.which("npm")
         if not npm:

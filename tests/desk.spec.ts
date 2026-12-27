@@ -25,7 +25,7 @@ test("topic practice, server save, reload and revision", async ({
 }) => {
   await p.getByRole("button", { name: /Signals & Systems/ }).click();
   await p.getByLabel("Topic", { exact: true }).selectOption("Sampling theorem");
-  await expect(p.locator(".entry")).toHaveCount(3);
+  await expect(p.locator(".entry")).toHaveCount(4);
   await p.locator(".entry button").first().click();
   await expect(p.locator(".sheet img")).toHaveJSProperty("complete", true);
   await expect
@@ -107,13 +107,13 @@ test("mobile study guide and practice fit the screen", async ({ page: p }) => {
   await fits(p);
   await button(p, "Topic PYQs").click();
   await fits(p);
-  await button(p, "Practice 3").click();
+  await button(p, "Practice 4").click();
   await expect(p.locator(".sheet img")).toBeVisible();
   await fits(p);
   await button(p, "A").click();
   await submit(p);
   await fits(p);
-  await expect(p.locator(".big")).toHaveText("1.67 / 5 marks");
+  await expect(p.locator(".big")).toHaveText("1.67 / 7 marks");
 });
 test("register from guest, sign out and sign in", async ({ page: p }) => {
   const user = "gate_" + Date.now();
@@ -180,4 +180,40 @@ test("every question is linked to the right chapter, including its worked exampl
   await expect(p.getByText("Worked example")).toBeVisible();
   await p.getByRole("button", { name: /Practice chapter/ }).click();
   await expect(p.locator("h1")).toHaveText("Network theorems");
+});
+test("15-year library opens each paper, session keys and saved page notes", async ({
+  page: p,
+}) => {
+  await button(p, "15-year archive").click();
+  await expect(p.locator(".yearCard")).toHaveCount(15);
+  await p.getByRole("button", { name: /2022 .*questions/ }).click();
+  await expect(p.locator(".entry")).toHaveCount(65);
+  await button(p, "15-year archive").click();
+  await p.getByRole("button", { name: /2017 .*pages/ }).click();
+  await expect(p.locator("h1")).toContainText("Session 1");
+  await p.getByLabel("Archive paper").selectOption("2017-2");
+  await button(p, "Next page").click();
+  await expect
+    .poll(() =>
+      p
+        .locator(".sheet img")
+        .evaluate((e) => (e as HTMLImageElement).naturalWidth),
+    )
+    .toBeGreaterThan(900);
+  await p.getByLabel("Page notes").fill("Check Q2");
+  await button(p, "Save notes").click();
+  await expect(button(p, "Saved")).toBeVisible();
+  await button(p, "View answer key").click();
+  await expect(p.getByLabel("Page number")).toHaveValue("31");
+  await button(p, "2").click();
+  await expect(p.getByLabel("Page notes")).toHaveValue("Check Q2");
+  await p.setViewportSize({ width: 375, height: 820 });
+  await fits(p);
+  await p.getByLabel("Archive paper").selectOption("2014");
+  await button(p, "Set 4").click();
+  await button(p, "View answer key").click();
+  await expect(p.getByLabel("Page number")).toHaveValue("83");
+  await fits(p);
+  await button(p, "All years").click();
+  await fits(p);
 });

@@ -52,10 +52,12 @@ import { Exam, Question, Feedback } from "./Exam";
 import "@fontsource-variable/dm-sans";
 import "@fontsource-variable/manrope";
 import "./app.css";
+import { Archive } from "./Archive";
 
 const nav = [
   ["desk", "Study desk", House],
   ["bank", "PYQ bank", Library],
+  ["archive", "15-year archive", Layers],
   ["lab", "Study guide", BookOpen],
   ["mock", "Mock tests", Timer],
   ["revision", "Revision", Bookmark],
@@ -417,6 +419,7 @@ function App() {
           <img src="/logo.svg" width="37" height="37" alt="" />
           <strong>
             Gate<span>Scope</span>
+            <small>ECE</small>
           </strong>
         </button>
         <div className="eyebrow">Workspace</div>
@@ -571,7 +574,7 @@ function App() {
                   <div className="row section">
                     <h2>Practice by subject</h2>
                     <button className="link" onClick={() => browse()}>
-                      All {bank.length} PYQs <ArrowRight />
+                      {bank.length} graded PYQs <ArrowRight />
                     </button>
                   </div>
                   <div className="subjects">
@@ -688,13 +691,28 @@ function App() {
               )}
             </>
           )}
+          {page === "archive" && (
+            <Archive
+              journal={journal}
+              save={updateBook}
+              browse={(year) => browse(-1, "", year)}
+            />
+          )}
           {(page === "bank" || page === "revision") && (
             <>
               {title(
                 page === "bank" ? "Previous year questions" : "Revision queue",
                 page === "bank"
-                  ? "GATE EC · 2024–2026 · Official question papers and final keys"
+                  ? "GATE EC · 2022–2026 · Graded questions and final keys"
                   : "Return to notes, bookmarks, incorrect answers and skipped questions.",
+              )}
+              {page === "bank" && (
+                <div className="row banner">
+                  <b>Looking for an earlier paper?</b>
+                  <button className="link" onClick={() => go("archive")}>
+                    Browse 2012–2026 <ArrowRight />
+                  </button>
+                </div>
               )}
               <div className="panel filters">
                 <label className="search">
@@ -1268,7 +1286,7 @@ function App() {
             </>
           )}
           <footer>
-            GateScope · Independent GATE EC study workspace{" "}
+            GateScope - ECE · Independent GATE EC study workspace{" "}
             <a
               href={source + "QPs-answer-keys.html"}
               target="_blank"

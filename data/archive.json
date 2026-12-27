@@ -1,0 +1,13 @@
+[
+  {"id":"2021","pages":39,"starts":[1],"keys":[37]},
+  {"id":"2020","pages":20,"starts":[1],"keys":[19]},
+  {"id":"2019","pages":31,"starts":[1],"keys":[29]},
+  {"id":"2018","pages":23,"starts":[1],"keys":[21]},
+  {"id":"2017-1","pages":25,"starts":[1],"keys":[24]},
+  {"id":"2017-2","pages":32,"starts":[1],"keys":[31]},
+  {"id":"2016","pages":64,"starts":[1,22,41],"keys":[20,39,63]},
+  {"id":"2015","pages":77,"starts":[2,27,54],"keys":[]},
+  {"id":"2014","pages":83,"starts":[2,21,41,64],"keys":[19,39,62,83]},
+  {"id":"2013","pages":76,"starts":[2,21,40,59],"keys":[]},
+  {"id":"2012","pages":16,"starts":[1],"keys":[15]}
+]

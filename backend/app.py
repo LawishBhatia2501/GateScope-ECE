@@ -14,6 +14,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from .archive import NOTE_IDS, router
 from .engine import CATALOG, QUESTIONS, ROOT, complete, grade, valid
 
 DB = Path(os.getenv("GATE_DB", ROOT / "study.sqlite"))
@@ -40,12 +41,15 @@ async def lifespan(_app):
 
 
 app = FastAPI(
-    title="GateScope",
+    title="GateScope - ECE",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
     lifespan=lifespan,
 )
+
+
+app.include_router(router)
 
 
 @app.middleware("http")
@@ -206,7 +210,10 @@ def journal(data: Journal, request: Request):
         if data.target is not None:
             c.execute("UPDATE learner SET target=? WHERE id=?", (data.target, u["id"]))
         else:
-            require(data.question in QUESTIONS, "Question not found")
+            require(
+                data.question in QUESTIONS or data.question in NOTE_IDS,
+                "Question not found",
+            )
             item = book.setdefault(data.question, {})
             if data.note is not None:
                 item["note"] = data.note

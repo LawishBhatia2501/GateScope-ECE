@@ -10,6 +10,8 @@ from PIL import Image
 
 root = Path(__file__).resolve().parents[1]
 sources = {
+    2022: ("2022/ec_2022.pdf", "Answer_keys2022/ec_2022.pdf"),
+    2023: ("2023/ec_2023.pdf", "Answer_keys2023/EC_ANS_GATE2023.pdf"),
     2024: ("2024/EC24S7.pdf", "2024/ECFinalAnswerKey.pdf"),
     2025: ("2025/EC2025.pdf", "2025_Key/EC_Keys.pdf"),
     2026: ("2026/QPs/EC.pdf", "2026/Keys/EC_Keys.pdf"),
@@ -48,7 +50,7 @@ def key_rows(doc):
             num, _session, kind, _area, *answer, marks = parts
             if kind not in ("MCQ", "NAT", "MSQ"):
                 continue
-            value = " ".join(answer).replace("*", "").replace(";", "")
+            value = " ".join(answer).replace("*", "").replace(";", "").replace(",", "")
             rows[int(num)] = {"kind": kind, "answer": value, "marks": int(marks)}
     if len(rows) != 65 or sum(r["marks"] for r in rows.values()) != 100:
         raise ValueError(f"Check answer key of {doc.name} ({len(rows)} rows)")
@@ -66,10 +68,15 @@ def import_paper(year, paper, key):
             for x, y, _, _, t, *_ in page.get_text("words")
             if 74 < x < 100 and re.fullmatch(r"Q\.\d+", t)
         )
+        if year in (2022, 2023):
+            # Chapter headers repeat the first number of each section.
+            starts = sorted((y - 12, num) for num, y in {n: y for y, n in starts}.items())
         for pos, (y, num) in enumerate(starts):
             assert num == len(qs) + 1, (year, i, num)
             bottom = starts[pos + 1][0] - 7 if pos + 1 < len(starts) else 779
-            rect = pdf.Rect(60, y - 7, 543, bottom)
+            rect = pdf.Rect(
+                55 if year < 2024 else 60, y - 7, 563 if year < 2024 else 543, bottom
+            )
             pix = page.get_pixmap(matrix=pdf.Matrix(3, 3), clip=rect)
             image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
             box = image.convert("L").point(lambda v: 255 if v < 170 else 0).getbbox()

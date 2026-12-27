@@ -290,7 +290,7 @@ export const guide: Chapter[][] = [
       "Entropy, mutual information and channel capacity",
       "For an AWGN channel use C = B log₂(1 + S/N) with linear S/N.",
       "A 1 MHz AWGN channel with a linear signal-to-noise ratio of 15 has capacity 10⁶ log₂(16) = 4 Mbit/s.",
-      ["Source entropy", "AWGN channel capacity"],
+      ["Source entropy", "Channel capacity", "AWGN channel capacity"],
     ],
     [
       "Digital communication",
@@ -339,7 +339,12 @@ export const guide: Chapter[][] = [
       "Gradient, divergence, curl, integral theorems, analytic functions, series and residues",
       "The contour integral around isolated poles equals 2πi times the sum of enclosed residues for a simple positive contour.",
       "Integrate 1/z around the unit circle counterclockwise. The origin is the only pole inside and has residue 1, so the integral is 2πi.",
-      ["Vector analysis", "Complex integration", "Surface integrals"],
+      [
+        "Vector analysis",
+        "Complex numbers",
+        "Complex integration",
+        "Surface integrals",
+      ],
     ],
     [
       "Probability and statistics",
@@ -376,6 +381,7 @@ export const guide: Chapter[][] = [
       "For successive percentage changes multiply the growth factors. A 20% rise then 20% fall leaves 96%.",
       "A price falls from ₹500 to ₹400. To recover, the required increase is ₹100 / ₹400 = 25%. Always identify the new base.",
       [
+        "Inequalities",
         "Geometry",
         "Logarithms",
         "Data interpretation",

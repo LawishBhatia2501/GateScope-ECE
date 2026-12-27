@@ -59,8 +59,8 @@ class Sessions(unittest.TestCase):
     def update(self, a, action="save", status=200, **changes):
         return self.post("update", status, **{**a, **changes, "action": action})
 
-    def test_three_complete_papers(self):
-        for year in (2024, 2025, 2026):
+    def test_five_complete_papers(self):
+        for year in range(2022, 2027):
             qs = [q for q in QUESTIONS.values() if q["year"] == year]
             self.assertEqual([q["number"] for q in qs], list(range(1, 66)))
             answers = {q["id"]: q["answer"].split()[0] for q in qs if q["answer"] != "MTA"}
@@ -68,7 +68,7 @@ class Sessions(unittest.TestCase):
             result = self.update(run, "submit", answers=answers)
             self.assertEqual(result["score"], 100)
             self.assertEqual(result["maximum"], 100)
-        self.assertEqual(len(self.state()["history"]), 3)
+        self.assertEqual(len(self.state()["history"]), 5)
 
     def test_timer_does_not_allow_late_edits(self):
         for q in self.start_state["catalog"]:
@@ -114,3 +114,18 @@ class Sessions(unittest.TestCase):
         self.post("journal", 422, target=0)
         self.update(self.start(), "submit", 400, answers={"2026-15": "AA"})
         self.assertEqual(TestClient(api.app).post("/api/start", json={}).status_code, 403)
+
+
+class Archive(unittest.TestCase):
+    def test_index_bounds_and_coverage(self):
+        from backend.archive import PAPERS
+
+        old = {int(key[:4]) for key in PAPERS}
+        new = {q["year"] for q in QUESTIONS.values() if q["year"]}
+        self.assertEqual(old | new, set(range(2012, 2027)))
+        for doc in PAPERS.values():
+            for n in doc["starts"] + doc["keys"]:
+                self.assertIn(n, range(1, doc["pages"] + 1))
+        client = TestClient(api.app)
+        for url in ("/api/paper/2017-3/1", "/api/paper/2014/0", "/api/paper/2012/17"):
+            self.assertEqual(client.get(url).status_code, 404)
