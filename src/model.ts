@@ -1,0 +1,134 @@
+import {
+  Activity,
+  Network,
+  CircuitBoard,
+  Binary,
+  Cpu,
+  Workflow,
+  Orbit,
+  Radio,
+  Sigma,
+  Shapes,
+} from "lucide-react";
+export const subjects = [
+  "Signals & Systems",
+  "Network Theory",
+  "Analog Circuits",
+  "Digital Circuits",
+  "Electronic Devices",
+  "Control Systems",
+  "Electromagnetics",
+  "Communications",
+  "Engineering Maths",
+  "General Aptitude",
+];
+export const symbols = [
+  Activity,
+  Network,
+  CircuitBoard,
+  Binary,
+  Cpu,
+  Workflow,
+  Orbit,
+  Radio,
+  Sigma,
+  Shapes,
+];
+export const years = [2026, 2025, 2024];
+export type Q = {
+  id: string;
+  number: number;
+  subject: number;
+  topic: string;
+  year: number;
+  kind: "NAT" | "MCQ" | "MSQ";
+  marks: number;
+  source?: string;
+  page?: number;
+  text?: string;
+  options?: string[];
+};
+export type Verdict = {
+  result: "correct" | "wrong" | "blank" | "bonus";
+  thirds: number;
+  answer: string;
+  key?: string;
+  why?: string;
+};
+export type Run = {
+  token: string;
+  title: string;
+  ids: string[];
+  index: number;
+  answers: Record<string, string>;
+  flags: string[];
+  revealed: Record<string, Verdict>;
+  started: number;
+  end: number;
+  version: number;
+};
+export type Report = Run & { finished: number; score: number; maximum: number };
+export type Journal = Record<string, { bookmark?: boolean; note?: string }>;
+export type State = {
+  name: string | null;
+  catalog: Q[];
+  target: number;
+  active: Run | null;
+  journal: Journal;
+  history: Report[];
+  serverTime: number;
+  expired: boolean;
+};
+export type Page =
+  | "desk"
+  | "bank"
+  | "lab"
+  | "mock"
+  | "revision"
+  | "history"
+  | "session"
+  | "report";
+export const names = {
+  correct: "Correct",
+  wrong: "Incorrect",
+  blank: "Skipped",
+  bonus: "Marks to all",
+};
+export const label = (q: Q) =>
+  q.year ? "EC " + q.year + " · Q" + q.number : "Drill " + q.number;
+export const description = (error: unknown) =>
+  error instanceof Error ? error.message : "Unable to connect.";
+export const missed = (v?: Verdict) =>
+  v?.result === "wrong" || v?.result === "blank";
+export async function api<T>(route: string, data?: object): Promise<T> {
+  const res = await fetch(
+    "/api/" + route,
+    data
+      ? {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-GateScope": "1" },
+          body: JSON.stringify(data),
+        }
+      : {},
+  );
+  if (!res.ok) {
+    let detail = (await res.json().catch(() => null))?.detail;
+    throw Error(
+      typeof detail === "string"
+        ? detail
+        : "Request failed. Check the connection or reload.",
+    );
+  }
+  return res.json();
+}
+export const date = (t: number) =>
+  new Date(t).toLocaleString("en-IN", {
+    day: "numeric",
+    month: "short",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+export const duration = (total: number) =>
+  [Math.floor(total / 3600), Math.floor(total / 60) % 60, total % 60]
+    .map((n) => String(n).padStart(2, "0"))
+    .join(":");
