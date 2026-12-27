@@ -77,12 +77,22 @@ test("timed mini mock with MCQ, NAT and MSQ", async ({ page: p }) => {
   await submit(p);
   await expect(p.locator(".big")).toHaveText("8 / 8 marks");
 });
+async function begin(p: Page) {
+  await button(p, "Start paper").first().click();
+  await button(p, "Next").click();
+  await expect(button(p, "I am ready to begin")).toBeDisabled();
+  await p.getByRole("checkbox").check();
+  await button(p, "I am ready to begin").click();
+  await expect(p.locator(".sectrow")).toContainText("Time Left");
+}
 test("complete paper, navigation, calculator and discard", async ({
   page: p,
 }) => {
   await button(p, "Mock tests").click();
-  await button(p, "Start paper").first().click();
-  await expect(p.locator(".palette button")).toHaveCount(65);
+  await begin(p);
+  await expect(p.locator(".questionGrid button")).toHaveCount(10);
+  await button(p, "EC Electronics and Communication Engineering").click();
+  await expect(p.locator(".questionGrid button")).toHaveCount(55);
   await button(p, "Calculator").click();
   for (const k of ["sqrt", "9", ")", "="])
     await p
@@ -91,10 +101,11 @@ test("complete paper, navigation, calculator and discard", async ({
       .click();
   await expect(p.locator("output")).toHaveText("3");
   await button(p, "Close calculator").click();
-  await p.locator(".palette button").last().click();
-  await expect(p.getByText("Question 65 of 65")).toBeVisible();
+  await p.locator(".questionGrid button").last().click();
+  await expect(p.getByText("Question No. 55")).toBeVisible();
+  await button(p, "Exam options").click();
   await button(p, "Discard session").click();
-  await button(p, "Confirm").click();
+  await button(p, "Confirm discard").click();
   await expect(p.locator("h1")).toHaveText("Your study desk");
   await expect(button(p, "Resume")).toHaveCount(0);
 });
@@ -172,7 +183,8 @@ test("every question is linked to the right chapter, including its worked exampl
     }
   }
   for (const q of catalog)
-    expect(seen.has(q.subject + q.topic), q.topic).toBe(true);
+    if (!q.legacy && q.year)
+      expect(seen.has(q.subject + q.topic), q.topic).toBe(true);
   await button(p, "Study guide").click();
   await p.getByLabel("Subject", { exact: true }).selectOption("Network Theory");
   await p.getByRole("button", { name: /Nodal analysis/ }).click();
@@ -216,4 +228,81 @@ test("15-year library opens each paper, session keys and saved page notes", asyn
   await fits(p);
   await button(p, "All years").click();
   await fits(p);
+});
+
+test("CBT preserves saved responses and flags through reload and grades marked answers", async ({
+  page: p,
+}) => {
+  await button(p, "Mock tests").click();
+  await button(p, "10 original mocks").click();
+  await expect(button(p, "Start paper")).toHaveCount(10);
+  await begin(p);
+  await button(p, "Question Paper").click();
+  await expect(p.locator(".paperPreview>div")).toHaveCount(65);
+  await button(p, "Close").click();
+  await p.getByLabel(/A. is$/).check();
+  await button(p, "Mark for Review & Next").click();
+  await expect(
+    button(p, "Question 1, Answered & Marked for Review"),
+  ).toBeVisible();
+  await button(p, "Mark for Review & Next").click();
+  await expect(button(p, "Question 2, Marked for Review")).toBeVisible();
+  await p.reload();
+  await button(p, "Resume").click();
+  await button(p, "Question 1, Answered & Marked for Review").click();
+  await expect(p.getByLabel(/A. is$/)).toBeChecked();
+  await button(p, "Clear Response").click();
+  await expect(p.getByLabel(/A. is$/)).not.toBeChecked();
+  await button(p, "Question 2, Marked for Review").click();
+  await expect(p.getByText("Question No. 2")).toBeVisible();
+  await button(p, "Submit").click();
+  await expect(p.getByRole("dialog")).toContainText("1 of 65 responses saved");
+  await button(p, "Confirm submission").click();
+  await expect(p.locator(".big")).toHaveText("1 / 100 marks");
+  await expect(p.getByText(/Topics to revisit/)).toBeVisible();
+});
+test("earlier archive CBT renders paper images on mobile", async ({
+  page: p,
+}) => {
+  await p.setViewportSize({ width: 375, height: 812 });
+  await button(p, "Menu").click();
+  await button(p, "Mock tests").click();
+  await button(p, "2012–2021").click();
+  await expect(button(p, "Start paper")).toHaveCount(21);
+  await begin(p);
+  await fits(p);
+  await expect
+    .poll(() =>
+      p
+        .locator(".sheet img")
+        .evaluate((e) => (e as HTMLImageElement).naturalWidth),
+    )
+    .toBeGreaterThan(300);
+  await button(p, "Toggle question palette").click();
+  await button(p, "Question 6, Not Visited").click();
+  await expect(p.getByText(/Question No. 6/)).toBeVisible();
+  await fits(p);
+});
+
+test("numerical keypad, MSQ and timeout use the last saved answers", async ({
+  page: p,
+}) => {
+  await button(p, "Mock tests").click();
+  await button(p, "10 original mocks").click();
+  await begin(p);
+  await button(p, "EC Electronics and Communication Engineering").click();
+  const keypad = p.locator(".natpad");
+  await keypad.getByRole("button", { name: "1", exact: true }).click();
+  await keypad.getByRole("button", { name: "2", exact: true }).click();
+  await expect(p.getByLabel("Numerical answer")).toHaveValue("12");
+  await button(p, "Save & Next").click();
+  await expect(button(p, "Question 1, Answered")).toBeVisible();
+  await button(p, "Question 8, Not Visited").click();
+  const options = p.locator(".examOptions input[type=checkbox]");
+  await options.nth(0).check();
+  await options.nth(3).check();
+  await button(p, "Save & Next").click();
+  await expect(button(p, "Question 8, Answered")).toBeVisible();
+  await p.clock.setFixedTime(new Date(Date.now() + 181 * 60 * 1000));
+  await expect(p.locator(".big")).toHaveText("2 / 100 marks");
 });

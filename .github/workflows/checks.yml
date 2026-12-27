@@ -23,15 +23,18 @@ jobs:
           python -m venv .venv
           .venv/bin/python -m pip install -r requirements.txt
           npm ci
-      - name: Check scoring and API
+      - name: Check Python code
         run: |
           .venv/bin/ruff check backend scripts tests start.py
-          .venv/bin/python -m unittest discover -s tests
-      - name: Build UI and check paper index
+      - name: Prepare and check paper index
         run: |
           .venv/bin/python scripts/import_papers.py
           .venv/bin/python scripts/import_archive.py
           git diff --exit-code data/papers.json
+      - name: Test scoring, API and archive rendering
+        run: .venv/bin/python -m unittest discover -s tests
+      - name: Build client
+        run: |
           npm run build
       - name: Select the runner browser
         timeout-minutes: 3

@@ -52,6 +52,14 @@ import { Exam, Question, Feedback } from "./Exam";
 import "@fontsource-variable/dm-sans";
 import "@fontsource-variable/manrope";
 import "./app.css";
+import "./cbt.css";
+import {
+  CBT,
+  Instructions,
+  Library as Papers,
+  titleFor,
+  Breakdown,
+} from "./CBT";
 import { Archive } from "./Archive";
 
 const nav = [
@@ -65,7 +73,7 @@ const nav = [
 ] as const;
 const source = "https://gate2026.iitg.ac.in/";
 const colors = ["blue", "teal", "amber", "purple", "pink", "sky"];
-const pyqs = (q: Q) => !!q.year;
+const pyqs = (q: Q) => !!q.year && !q.legacy;
 const today = (time: number) =>
   new Date(time).toDateString() === new Date().toDateString();
 function Wave({
@@ -134,7 +142,7 @@ function Wave({
   );
 }
 function TopicIcon({ i }: { i: number }) {
-  const Icon = symbols[i];
+  const Icon = symbols[i] || FileText;
   return (
     <span className={"ico " + colors[i % colors.length]}>
       <Icon />
@@ -163,6 +171,7 @@ function App() {
     [sample, sampleAt] = useState(12),
     [mode, auth] = useState("register");
   const delta = useRef(0);
+  const [pendingPaper, prepare] = useState("");
   function go(next: Page) {
     openMenu(false);
     open("");
@@ -223,7 +232,7 @@ function App() {
     Q
   >;
   const bank = catalog.filter(pyqs),
-    drills = catalog.filter((q) => !q.year);
+    drills = catalog.filter((q) => !q.year && !q.paper);
   const log: Record<string, Verdict> = {};
   for (const r of history.slice().reverse()) Object.assign(log, r.revealed);
   const queue = catalog.filter(
@@ -280,7 +289,7 @@ function App() {
     if (p === "revision" || p === "bank") browse(-1, "", 0, p);
     else go(p);
   }
-  function start(qs: Q[], time = 0, title = "Topic practice") {
+  function start(qs: Q[], time = 0, title = "Topic practice", paper?: string) {
     if (active) {
       open("resume");
       return;
@@ -289,10 +298,12 @@ function App() {
       const a = await api<Run>("start", {
         ids: qs.map((q) => q.id),
         minutes: time,
+        paper,
         title,
       });
       delta.current = a.started - Date.now();
       set((prev) => prev && { ...prev, active: a });
+      prepare("");
       go("session");
     });
   }
@@ -353,7 +364,7 @@ function App() {
         .map((q) => q.topic),
     ),
   ).sort();
-  const focus = subject < 0 ? 0 : subject;
+  const focus = subject < 0 || !guide[subject] ? 0 : subject;
   const activeChapter =
     guide[focus][Math.min(chapter, guide[focus].length - 1)];
   const chapterBank = bank.filter(
@@ -390,6 +401,38 @@ function App() {
       </button>
     </div>
   );
+  if (pendingPaper)
+    return (
+      <Instructions
+        code={pendingPaper}
+        name={name || "Guest learner"}
+        busy={busy}
+        alerts={alerts}
+        back={() => prepare("")}
+        begin={() =>
+          start(
+            catalog.filter((q) => q.paper === pendingPaper),
+            180,
+            titleFor(pendingPaper),
+            pendingPaper,
+          )
+        }
+      />
+    );
+  if (page === "session" && active?.paper)
+    return (
+      <CBT
+        name={name || "Guest learner"}
+        initial={active}
+        offset={delta.current}
+        map={map}
+        exit={async (r) => {
+          const updated = await refresh();
+          if (r) inspect(r);
+          else if (!updated.expired) go("desk");
+        }}
+      />
+    );
   if (page === "session" && active)
     return (
       <Exam
@@ -843,8 +886,8 @@ function App() {
                       <span className="grow">
                         <b>{q.topic}</b>
                         <small>
-                          {label(q)} · {subjects[q.subject]} · {q.kind} ·{" "}
-                          {q.marks} mark{q.marks === 2 ? "s" : ""}
+                          {label(q)} · {subjects[q.subject] || "EC"} · {q.kind}{" "}
+                          · {q.marks} mark{q.marks === 2 ? "s" : ""}
                         </small>
                         {page === "revision" && journal[q.id]?.note && (
                           <small className="note">{journal[q.id].note}</small>
@@ -1036,35 +1079,21 @@ function App() {
             <>
               {title(
                 "Mock tests",
-                "Full EC papers, custom sets and short drills. Answers unlock on submission.",
+                "GATE CBT practice · 15 exam years and 10 original mock papers.",
               )}
               <div className="layout">
                 <div className="stack">
-                  {years.map((y) => (
-                    <section className="panel row" key={y}>
-                      <div className="flex">
-                        <span className="ico blue">
-                          <FileText />
-                        </span>
-                        <div>
-                          <h3>GATE EC {y}</h3>
-                          <p>65 questions · 100 marks · 180 min</p>
-                        </div>
-                      </div>
-                      <button
-                        className="btn primary"
-                        onClick={() =>
-                          start(
-                            bank.filter((q) => q.year === y),
-                            180,
-                            "GATE EC " + y,
-                          )
-                        }
-                      >
-                        Start paper <ArrowRight />
-                      </button>
-                    </section>
-                  ))}
+                  <Papers
+                    papers={Array.from(
+                      new Set(
+                        catalog.flatMap((q) => (q.paper ? [q.paper] : [])),
+                      ),
+                    )}
+                    pick={(code) => {
+                      if (active) open("resume");
+                      else prepare(code);
+                    }}
+                  />
                   <section className="panel">
                     <h3>Custom mock</h3>
                     <p>
@@ -1090,8 +1119,9 @@ function App() {
                 <div className="panel">
                   <h3>Before you begin</h3>
                   <p>
-                    The timer runs even while the app is closed. Answers save as
-                    you go. Use Resume on your desk to return.
+                    The timer keeps running when you leave. In a full paper, use
+                    Save &amp; Next or Mark for Review &amp; Next to save your
+                    response. Use Resume on your desk to return.
                   </p>
                   <hr />
                   <h3>Marking</h3>
@@ -1206,6 +1236,7 @@ function App() {
                   </button>
                 )}
               </section>
+              {report.paper && <Breakdown report={report} map={map} />}
               <h2 className="section">Question review</h2>
               <div className="list">
                 {report.ids.map((id, i) => {
@@ -1237,21 +1268,25 @@ function App() {
                         ))}
                       <b>Your answer · {report.answers[id] || "Blank"}</b>
                       <Feedback q={q} v={v} />
-                      <button
-                        className="link mt"
-                        onClick={() => {
-                          choose(q.subject);
-                          chapterSet(
-                            guide[q.subject].findIndex((c) =>
-                              c[4].includes(q.topic),
-                            ),
-                          );
-                          go("lab");
-                        }}
-                      >
-                        <BookOpen />
-                        Review concept
-                      </button>
+                      {guide[q.subject]?.some((c) =>
+                        c[4].includes(q.topic),
+                      ) && (
+                        <button
+                          className="link mt"
+                          onClick={() => {
+                            choose(q.subject);
+                            chapterSet(
+                              guide[q.subject].findIndex((c) =>
+                                c[4].includes(q.topic),
+                              ),
+                            );
+                            go("lab");
+                          }}
+                        >
+                          <BookOpen />
+                          Review concept
+                        </button>
+                      )}
                       <form
                         className="mt"
                         onSubmit={(e) => {

@@ -8,7 +8,7 @@ Practice GATE Electronics and Communication Engineering questions by topic, take
 
 ## Start studying
 
-The **15-year archive covers GATE EC 2012–2026**. Practice 325 individually graded questions from 2022–2026 or work through 486 original paper and answer pages from 2012–2021 at your own pace. You can start as a guest. Create a local account to keep your progress across sign-ins.
+The **15-year archive covers GATE EC 2012–2026**. Choose a full paper from any year, filter 325 questions from 2022–2026 by topic or study the 486 archived pages from 2012–2021. You can start as a guest. Create a local account to keep your progress across sign-ins.
 
 1. Open **Study guide → Signals & Systems → Sampling theorem**. Change the two frequencies and watch the samples move.
 2. Choose **Topic PYQs** to practice the four sampling questions. Check an answer for immediate feedback, or use **Timed set** to keep the key hidden.
@@ -21,8 +21,19 @@ The **15-year archive covers GATE EC 2012–2026**. Practice 325 individually gr
 | Earlier papers | Read the original layouts, jump between sessions, open available answer keys and save personal notes by page |
 | Question bank | Search by subject, topic or question number. Filter by year, MCQ, MSQ, NAT, progress or bookmark |
 | Practice | Original figures, image zoom, source links, calculator, review flags and autosave |
-| Mock tests | Five 180-minute papers, custom timed sets and a five-question sampling drill |
+| Mock tests | 26 past-paper versions, 10 original practice forms, custom timed sets and a five-question sampling drill |
 | Performance | Subject accuracy, saved reports, missed-question retries and daily goals |
+
+## Full-length mock tests
+
+In **Mock tests**, choose a year group or **10 original mocks**. Select **Start paper**, read both instruction pages and confirm when you are ready. The 180-minute timer starts at that point. The exam has 10 General Aptitude questions and 55 EC questions worth a combined 100 marks.
+
+![GateScope exam with section tabs, time remaining, marking rules and question palette](docs/cbt.png)
+
+- Use **Save & Next** or **Mark for Review & Next** to record an answer. A saved answer counts even when flagged. Direct jumps keep the last saved response and discard unsaved edits.
+- Use the palette to track five question states, switch sections, open the question paper or use the calculator. Numerical questions include a keypad.
+- **Submit** opens a section summary before final confirmation. Results show penalties, accepted answers and subject totals. Recent papers and original forms also suggest topics to revisit.
+- The ten original forms include 650 prompts with solution notes. They draw from shared problem types with different parameters and choices. Each form allocates 15 marks to aptitude, 13 to engineering mathematics and 72 to core EC.
 
 <details>
 <summary>Explore the sampling lab</summary>
@@ -77,4 +88,13 @@ The browser tests use a disposable database and port 8766. Set `CHROMIUM_PATH` t
 
 The question papers and keys belong to their respective owners. GateScope is an independent study project. The source repository excludes the downloaded PDFs and rendered question images. The importer checks question numbering and total marks. Subject and topic assignments are editorial and can be adjusted in `data/<year>.txt` before rerunning `scripts/import_papers.py`.
 
-The guide offers concise revision examples. Most previous-year questions show the accepted answer and a link to the final key. Detailed solutions are currently limited to the original drill and one sampling PYQ. The 2012–2021 papers support page-by-page study. They are excluded from the topic filters and automatic scoring. The 2013 source has no separate key and some 2015 answers are printed alongside the questions.
+### Answer sources and coverage
+
+- **2022–2026** use official final keys. The 325 questions have subject and topic tags for selective practice.
+- **2012 and 2014–2021** use the answers included in the IISc archive. The 2015 exam view isolates the question images because the source pages also display answers. The archive reader still shows the complete pages.
+- **2013 scores are provisional.** The archive contains four differently ordered booklets of the same paper and no separate final key. GateScope uses independently worked answers and flags that limitation before and after the test.
+- In the 2012 and 2013 linked pairs, a wrong or missing first answer prevents credit for the second. The second answer carries no penalty. Section numbers in the palette can differ from the original printed numbers.
+
+The earlier papers have section-level results. Their question locations and keys are recorded in `data/legacy.json` in GA-first order as page number, vertical position in PDF points, accepted answer and optional image or note reference. Original mocks and drills include solution notes. Most past-paper questions provide the accepted answer without a worked solution.
+
+The [GATE mock test page](https://gate2027.iitm.ac.in/mock_test_links) is a reference for the exam experience. GateScope is an independent practice tool and reports raw marks. It does not calculate a normalized GATE score or predict rank.

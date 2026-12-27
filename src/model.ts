@@ -36,6 +36,10 @@ export const symbols = [
 ];
 export const years = [2026, 2025, 2024, 2023, 2022];
 export type Q = {
+  paper?: string;
+  legacy?: boolean;
+  printed?: number;
+  requires?: string;
   id: string;
   number: number;
   subject: number;
@@ -49,13 +53,15 @@ export type Q = {
   options?: string[];
 };
 export type Verdict = {
-  result: "correct" | "wrong" | "blank" | "bonus";
+  result: "correct" | "wrong" | "blank" | "bonus" | "blocked";
   thirds: number;
   answer: string;
   key?: string;
   why?: string;
 };
 export type Run = {
+  paper?: string;
+  visited?: string[];
   token: string;
   title: string;
   ids: string[];
@@ -94,13 +100,20 @@ export const names = {
   wrong: "Incorrect",
   blank: "Skipped",
   bonus: "Marks to all",
+  blocked: "Linked answer excluded",
 };
 export const label = (q: Q) =>
-  q.year ? "EC " + q.year + " · Q" + q.number : "Drill " + q.number;
+  q.paper?.startsWith("mock-")
+    ? "Mock " + q.paper.slice(-2) + " · Q" + q.number
+    : q.legacy
+      ? "EC " + q.paper + " · Q" + q.printed
+      : q.year
+        ? "EC " + q.year + " · Q" + q.number
+        : "Drill " + q.number;
 export const description = (error: unknown) =>
   error instanceof Error ? error.message : "Unable to connect.";
 export const missed = (v?: Verdict) =>
-  v?.result === "wrong" || v?.result === "blank";
+  v?.result === "blocked" || v?.result === "wrong" || v?.result === "blank";
 export async function api<T>(route: string, data?: object): Promise<T> {
   const res = await fetch(
     "/api/" + route,

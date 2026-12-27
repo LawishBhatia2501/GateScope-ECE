@@ -76,7 +76,7 @@ export function Archive({
             15 years
           </span>
         </div>
-        <h2>Graded papers</h2>
+        <h2>Topic practice</h2>
         <p>
           Practice by question or create a timed set. Each paper has 65
           questions and a final key.
@@ -102,7 +102,7 @@ export function Archive({
         <h2 className="mt">Earlier papers</h2>
         <p>
           Read complete pages, save answer notes and check the included keys
-          where available. These papers are for self-review.
+          where available. For timed practice and scoring, choose Mock tests.
         </p>
         <div className="yearGrid">
           {oldYears.map((y) => {
@@ -187,7 +187,7 @@ export function Archive({
       <div className="title row mt">
         <div>
           <h1>GATE EC {title(code)}</h1>
-          <p>Full paper · Self-review</p>
+          <p>Full paper · Study mode</p>
         </div>
         <select
           aria-label="Archive paper"

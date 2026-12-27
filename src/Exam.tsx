@@ -23,17 +23,19 @@ import {
   description,
   duration,
 } from "./model";
-export function Question({ q }: { q: Q }) {
+export function Question({ q, exam = false }: { q: Q; exam?: boolean }) {
   const [zoom, setZoom] = useState(false),
     [failed, fail] = useState(false);
   if (q.text) return <h2 className="mt">{q.text}</h2>;
-  const link = q.source + "#page=" + q.page;
+  const link = q.legacy ? q.source : q.source + "#page=" + q.page;
   return (
     <div className="prompt">
       <div className="row">
-        <a target="_blank" rel="noreferrer" className="link" href={link}>
-          Official paper · p. {q.page} <ArrowUpRight />
-        </a>
+        {(!exam || failed) && !q.paper?.startsWith("2015") && (
+          <a target="_blank" rel="noreferrer" className="link" href={link}>
+            Official paper · p. {q.page} <ArrowUpRight />
+          </a>
+        )}
         {!failed && (
           <button className="link" onClick={() => setZoom(true)}>
             <Expand />
@@ -42,7 +44,9 @@ export function Question({ q }: { q: Q }) {
         )}
       </div>
       {failed ? (
-        <p>Open the official paper above to read this question.</p>
+        <p>
+          Image unavailable. Verify that the paper archive has been imported.
+        </p>
       ) : (
         <button
           aria-label="Enlarge question image"
@@ -50,7 +54,12 @@ export function Question({ q }: { q: Q }) {
           onClick={() => setZoom(true)}
         >
           <img
-            src={"/questions/" + q.id + ".webp"}
+            loading="lazy"
+            src={
+              q.legacy
+                ? "/api/item/" + q.paper + "/" + q.number
+                : "/questions/" + q.id + ".webp"
+            }
             alt={label(q) + " – " + q.topic}
             onError={() => fail(true)}
           />
@@ -62,7 +71,15 @@ export function Question({ q }: { q: Q }) {
             <X />
             Close
           </button>
-          <img src={"/questions/" + q.id + ".webp"} alt={q.topic} />
+          <img
+            loading="lazy"
+            src={
+              q.legacy
+                ? "/api/item/" + q.paper + "/" + q.number
+                : "/questions/" + q.id + ".webp"
+            }
+            alt={q.topic}
+          />
         </div>
       )}
     </div>
@@ -96,7 +113,7 @@ export function Feedback({ q, v }: { q: Q; v: Verdict }) {
     </div>
   );
 }
-function Calc({ close }: { close: () => void }) {
+export function Calc({ close }: { close: () => void }) {
   const [line, write] = useState(""),
     [bad, error] = useState(false);
   function key(k: string) {
@@ -318,7 +335,7 @@ export function Exam({
           <div>
             <h1>{a.title}</h1>
             <p>
-              {subjects[q.subject]} · {q.topic}
+              {subjects[q.subject] || "EC"} · {q.topic}
             </p>
           </div>
           <b>

@@ -1,0 +1,718 @@
+.cbt {
+  --edge: #c8cdd1;
+  --action: #117eb0;
+  --ink: #111;
+  --muted: #344457;
+  --panel: white;
+  --soft: #f2f3f4;
+  --line: #ccc;
+  --blue: #066a9f;
+  color: #111;
+  background: white;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  font:
+    16px/1.42 Arial,
+    sans-serif;
+  color-scheme: light;
+  overflow: hidden;
+}
+.cbt :is(h1, h2, h3, strong) {
+  font-family: Arial, sans-serif;
+  letter-spacing: normal;
+}
+.cbt :is(h2, h3) {
+  font-size: 19px;
+}
+.cbt p {
+  font-size: 16px;
+  color: inherit;
+}
+.cbt button:disabled {
+  opacity: 0.54;
+}
+.cbtHeading {
+  flex: none;
+  text-align: center;
+  display: flex;
+  gap: 17px;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 3px solid #d89e27;
+  padding: 6px;
+  color: #822034;
+  font-size: clamp(15px, 1.7vw, 25px);
+  font-weight: bold;
+}
+.cbtHeading small {
+  font-size: 15px;
+  color: #573b1d;
+  font-weight: bold;
+}
+.examFoot {
+  flex: none;
+  text-align: center;
+  color: #fff;
+  background: #587485;
+  padding: 4px;
+  font-size: 13px;
+}
+.introGrid,
+.examGrid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(282px, 21vw, 340px);
+  grid-template-rows: minmax(0, 1fr);
+}
+.introGrid {
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 21vw);
+}
+.introGrid section,
+.live,
+.examSide {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.intro h1 {
+  color: #525c6a;
+  font-size: 25px;
+  background: #bce7f4;
+  padding: 11px 16px;
+}
+.introScroll {
+  flex: 1;
+  overflow: auto;
+  padding: 26px clamp(22px, 5vw, 110px);
+}
+.rules h2 {
+  text-align: center;
+  font-size: 21px;
+  margin: 10px 0 40px;
+}
+.rules li,
+.rules h3 {
+  margin: 20px 0;
+}
+.rules ol,
+.rules ul {
+  padding-left: 22px;
+}
+.statusGuide {
+  border: 1px solid #333;
+  max-width: 760px;
+  margin: 14px 0;
+  background: #fafafa;
+}
+.statusGuide > div {
+  display: flex;
+  gap: 15px;
+  padding: 7px 10px;
+  align-items: center;
+}
+.statusGuide > div + div {
+  border-top: 1px solid #333;
+}
+.introBottom {
+  border-top: 1px solid var(--edge);
+  padding: 16px 24px;
+}
+.introBottom label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 16px;
+  font-size: 16px;
+}
+.cbt input:is([type="checkbox"], [type="radio"]) {
+  appearance: auto;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--action);
+  margin: 0;
+  flex: none;
+  cursor: pointer;
+}
+.introSide {
+  border-left: 1px solid #333;
+  background: linear-gradient(#dce0e3 53px, white 53px);
+  padding-top: 85px;
+}
+.candidate {
+  display: flex;
+  gap: 14px;
+  padding: 12px;
+  align-items: center;
+  background: #f5f9fd;
+  color: #1b3855;
+  overflow-wrap: anywhere;
+  font-size: 19px;
+}
+.candidate svg {
+  width: 85px;
+  height: 85px;
+  flex: none;
+  color: #425f78;
+  background: #e1ebf4;
+  border-radius: 50%;
+}
+.introSide .candidate {
+  flex-direction: column;
+  background: white;
+}
+.introSide svg {
+  width: 120px;
+  height: 120px;
+}
+.examBtn {
+  border: 1px solid #bfc4c9;
+  background: linear-gradient(#fff, #f7f7f7);
+  padding: 12px 19px;
+  color: #171717;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 3px;
+  min-height: 42px;
+}
+.examBtn:hover {
+  border-color: #1681ae;
+  color: #006e9f;
+  background: #ecf8ff;
+}
+.examBtn.blueBtn,
+.blueBtn:hover {
+  background: var(--action);
+  color: white;
+  font-weight: bold;
+  border-color: #0c638b;
+}
+.examBtn.blueBtn:hover {
+  background: #075c87;
+}
+.topstrip {
+  display: flex;
+  align-items: center;
+  color: white;
+  background: #333;
+  padding: 8px 14px;
+  gap: 18px;
+  font-size: 14px;
+}
+.topstrip strong {
+  margin-right: auto;
+  color: #ffef6a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.topstrip button,
+.sectTabs button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.topstrip svg,
+.sectTabs svg {
+  color: #8dd9ff;
+}
+.subjectstrip,
+.sectrow,
+.sectTabs,
+.questionbar,
+.examControls,
+.submitbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 13px;
+  border-bottom: 1px solid var(--edge);
+}
+.subjectstrip {
+  background: #efefef;
+  gap: 16px;
+}
+.subjectstrip b {
+  background: var(--action);
+  font-weight: 400;
+  color: #fff;
+  padding: 7px 14px;
+  margin-right: auto;
+  font-size: 15px;
+  border-radius: 4px;
+}
+.subjectstrip svg {
+  width: 25px;
+  height: 25px;
+}
+.subjectstrip button:first-of-type {
+  color: #dd8200;
+}
+.sectrow,
+.questionbar {
+  justify-content: space-between;
+  font-size: 15px;
+}
+.sectrow strong {
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+}
+.sectTabs {
+  gap: 6px;
+  padding-block: 6px;
+}
+.sectTabs button {
+  padding: 8px 10px;
+  border: 1px solid #bcc4c8;
+  color: #126b9f;
+  font-size: 14px;
+  white-space: normal;
+}
+.sectTabs button[aria-pressed="true"] {
+  background: var(--action);
+  color: #fff;
+}
+.questionbar span b {
+  color: #23811a;
+}
+.questionbar em,
+.danger,
+.notice {
+  color: #bd2018;
+  font-style: normal;
+}
+.workarea {
+  flex: 1;
+  min-height: 0;
+  overflow-y: scroll;
+  overscroll-behavior: contain;
+}
+.workarea > h2 {
+  padding: 7px 14px;
+  border-bottom: 1px solid #ddd;
+  background: #fafafa;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.stem {
+  padding: 12px 28px 45px;
+}
+.cbt .stem h2,
+.paperPreview h2 {
+  font:
+    normal 22px/1.52 Georgia,
+    serif;
+}
+.cbt .prompt {
+  margin: 0;
+}
+.cbt .prompt > .row {
+  justify-content: end;
+}
+.cbt .prompt .sheet img {
+  max-height: none;
+  max-width: 880px;
+  display: block;
+  margin: 0;
+}
+.cbt .sheet {
+  width: 100%;
+  margin-top: 0;
+}
+.examOptions {
+  display: grid;
+  gap: 12px;
+  margin-top: 27px;
+}
+.examOptions label {
+  display: flex;
+  align-items: center;
+  gap: 17px;
+  font:
+    20px Georgia,
+    serif;
+  padding: 12px;
+  margin: 0;
+  cursor: pointer;
+}
+.examOptions label:has(:checked) {
+  background: #eff9ff;
+}
+.examOptions label:hover {
+  background: #f5f8fc;
+}
+.examControls,
+.submitbar {
+  border-top: 1px solid var(--edge);
+  min-height: 72px;
+  flex: none;
+}
+.examControls .blueBtn {
+  margin-left: auto;
+}
+.examSide {
+  background: #e4f5fd;
+  border-left: 1px solid var(--edge);
+}
+.legend {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 4px;
+  background: white;
+  padding: 12px 10px;
+  border-top: 1px solid var(--edge);
+  font-size: 14px;
+}
+.legend > div {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.legend > div:last-child {
+  grid-column: 1/-1;
+}
+.token {
+  width: 36px;
+  height: 34px;
+  display: inline-grid;
+  place-items: center;
+  text-align: center;
+  flex: none;
+  border-radius: 4px;
+  border: 1px solid #999;
+  color: #161616;
+  font-size: 16px;
+  background: linear-gradient(#f8f8f8, #c9c9c9);
+  box-shadow: inset 0 1px 2px #fffc;
+  position: relative;
+}
+.token1,
+.token2,
+.token3,
+.token4 {
+  color: white;
+  border-color: #0003;
+}
+.token1 {
+  background: linear-gradient(#fa5705, #bd2200);
+  clip-path: polygon(0 0, 100% 0, 100% 64%, 69% 100%, 31% 100%, 0 64%);
+}
+.token2 {
+  background: linear-gradient(#94cf22, #418500);
+  clip-path: polygon(0 35%, 29% 0, 71% 0, 100% 35%, 100% 100%, 0 100%);
+}
+.token3,
+.token4 {
+  border-radius: 50%;
+  background: linear-gradient(#9167bc, #583181);
+}
+.token4:after {
+  content: "✓";
+  background: #458500;
+  color: #fff;
+  font: 700 12px Arial;
+  border: 1px solid white;
+  width: 16px;
+  height: 16px;
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  border-radius: 4px;
+}
+.examSide h3 {
+  color: white;
+  background: var(--action);
+  padding: 9px 13px;
+  font-size: 17px;
+}
+.examSide > b {
+  padding: 9px 13px;
+}
+.questionGrid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  align-content: start;
+  overflow-y: auto;
+  flex: 1;
+  padding: 8px 13px 20px;
+}
+.questionGrid button {
+  border-radius: 4px;
+}
+.questionGrid button[aria-current="true"] {
+  outline: 2px solid #15507f;
+  outline-offset: 2px;
+}
+.questionGrid .token {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  font-size: 18px;
+}
+.submitbar {
+  justify-content: center;
+}
+.submitbar button {
+  min-width: 115px;
+}
+.fold .examGrid {
+  grid-template-columns: minmax(0, 1fr);
+}
+.examControls .mobileSubmit {
+  display: none;
+}
+.fold .mobileSubmit {
+  display: inline-flex;
+}
+.cbtOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: #14212da1;
+  display: grid;
+  place-items: center;
+}
+.cbtDialog {
+  padding: 25px;
+  width: min(890px, 96%);
+  max-height: 92dvh;
+  overflow: auto;
+  background: white;
+  border: 1px solid #aaa;
+}
+.cbtDialog > .row {
+  border-bottom: 1px solid var(--edge);
+  padding-bottom: 12px;
+  margin-bottom: 16px;
+}
+.paperPreview > div {
+  padding: 16px 0;
+  border-bottom: 1px solid #ccc;
+}
+.tableWrap {
+  overflow: auto;
+  margin: 14px 0;
+}
+.tableWrap table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.tableWrap td,
+.tableWrap th {
+  border: 1px solid var(--line);
+  padding: 10px;
+  text-align: center;
+}
+.tableWrap th {
+  background: var(--soft);
+}
+.natpad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  max-width: 260px;
+  gap: 6px;
+  margin-top: 20px;
+}
+.natpad input,
+.natpad button:last-child {
+  grid-column: 1/-1;
+}
+.natpad button {
+  padding: 9px;
+  text-align: center;
+  border: 1px solid #bacad2;
+  background: #eef7ff;
+}
+.cbt .calc {
+  z-index: 18;
+  top: 118px;
+  max-height: calc(100dvh - 123px);
+  overflow: auto;
+}
+@media (max-height: 810px) {
+  .cbtHeading {
+    font-size: 17px;
+    padding: 2px;
+  }
+  .cbtHeading small {
+    font-size: 12px;
+  }
+  .candidate svg {
+    height: 53px;
+    width: 53px;
+  }
+  .legend {
+    font-size: 13px;
+    padding: 7px;
+    gap: 5px;
+  }
+  .legend .token {
+    height: 28px;
+    width: 30px;
+  }
+  .examControls,
+  .submitbar {
+    min-height: 55px;
+    padding: 6px;
+  }
+  .examBtn {
+    padding: 8px 12px;
+  }
+  .subjectstrip,
+  .sectrow,
+  .questionbar {
+    padding-block: 5px;
+  }
+}
+@media (max-width: 1050px) {
+  .examBtn {
+    font-size: 14px;
+    padding: 8px;
+  }
+  .sectTabs button {
+    font-size: 13px;
+  }
+  .examControls {
+    gap: 6px;
+  }
+}
+@media (max-width: 860px) {
+  .introGrid,
+  .examGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .introSide {
+    display: none;
+  }
+  .examSide {
+    position: fixed;
+    right: 0;
+    top: 18%;
+    bottom: 0;
+    width: min(335px, 94%);
+    box-shadow: -5px 7px 30px #1234;
+    z-index: 3;
+    overflow: auto;
+  }
+  .questionGrid {
+    min-height: 113px;
+  }
+  .examControls .mobileSubmit {
+    display: inline-flex;
+  }
+  .cbtHeading img {
+    width: 29px;
+  }
+  .cbtHeading small {
+    font-size: 11px;
+  }
+  .cbtHeading {
+    gap: 6px;
+    padding: 4px;
+    font-size: 14px;
+  }
+  .subjectstrip b {
+    font-size: 12px;
+  }
+  .topstrip {
+    gap: 8px;
+    font-size: 12px;
+    padding: 7px;
+  }
+  .topstrip svg,
+  .sectTabs svg {
+    display: none;
+  }
+  .topstrip button:last-child svg {
+    display: block;
+  }
+  .questionbar {
+    font-size: 12px;
+    gap: 5px;
+  }
+  .questionbar > b {
+    flex: none;
+  }
+  .questionbar span {
+    text-align: right;
+  }
+  .questionbar em {
+    font-size: inherit;
+  }
+  .sectrow strong {
+    font-size: 16px;
+  }
+  .stem {
+    padding: 10px;
+  }
+  .examControls {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    padding: 6px;
+  }
+  .examControls .blueBtn {
+    margin: 0;
+  }
+  .examBtn {
+    font-size: 13px;
+    text-align: center;
+    padding: 5px;
+  }
+  .examFoot {
+    font-size: 11px;
+  }
+  .introBottom {
+    padding: 10px;
+  }
+  .cbtDialog {
+    padding: 14px;
+  }
+  .cbt .stem h2 {
+    font-size: 18px;
+  }
+}
+@media (max-height: 550px) {
+  .running .cbtHeading,
+  .running .examFoot {
+    display: none;
+  }
+  .examSide {
+    top: 0;
+    max-width: 68%;
+    overflow: auto;
+  }
+  .examSide .candidate {
+    display: none;
+  }
+  .examControls {
+    display: flex;
+    min-height: 0;
+  }
+  .examBtn {
+    min-height: 30px;
+  }
+  .subjectstrip {
+    padding-block: 0;
+  }
+  .sectTabs button {
+    padding: 3px;
+  }
+  .sectrow {
+    padding-block: 2px;
+  }
+  .workarea > h2 {
+    font-size: 15px;
+  }
+  .questionbar {
+    padding-block: 2px;
+  }
+}
