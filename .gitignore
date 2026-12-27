@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.venv/
+*.sqlite*
+__pycache__/
+.coverage
+.cache/
+.env*
+test-results/
+playwright-report/
+public/questions/
