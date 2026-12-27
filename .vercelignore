@@ -1,0 +1,13 @@
+.cache/
+.venv/
+.ruff_cache/
+.env*
+*.sqlite*
+test-results/
+playwright-report/
+node_modules/
+dist/
+public/questions/
+papers/
+docs/
+__pycache__/

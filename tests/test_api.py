@@ -176,6 +176,32 @@ class Sessions(unittest.TestCase):
         self.post("account", action="login", **auth)
         self.assertEqual(self.state()["journal"]["2025-38"]["note"], "remember")
 
+    def test_question_time_revisits_and_expiry(self):
+        ids = PAPERS["2026"]
+        run = self.post("start", title="Exam", paper="2026", minutes=180, ids=ids)
+        t = run["started"]
+        with patch.object(api, "now", return_value=t + 70000):
+            run = self.update(run, index=1)
+        with patch.object(api, "now", return_value=t + 285000):
+            run = self.update(run, index=0)
+        with patch.object(api, "now", return_value=t + 300000):
+            report = self.update(run, "submit")
+        self.assertEqual(report["elapsed"], {ids[0]: 85000, ids[1]: 215000})
+        run = self.post("start", title="Exam", paper="2026", minutes=180, ids=ids)
+        with patch.object(api, "now", return_value=run["end"] + 30000):
+            report = self.update(run, "submit")
+        self.assertEqual(report["elapsed"], {ids[0]: 10800000})
+
+    def test_login_limit_persists_after_rejected_requests(self):
+        bad = dict(action="login", name="unknown_user", password="test-password")
+        t = api.now()
+        with patch.object(api, "now", return_value=t):
+            for _ in range(20):
+                self.post("account", 401, **bad)
+            self.post("account", 429, **bad)
+        with patch.object(api, "now", return_value=t + 300000):
+            self.post("account", 401, **bad)
+
     def test_validation(self):
         self.post("start", 400, title="Duplicates", ids=["lab-1", "lab-1"], minutes=10)
         self.post("journal", 422, target=0)

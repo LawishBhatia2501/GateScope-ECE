@@ -8,6 +8,17 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci_local_only
+          POSTGRES_DB: gatescope_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -25,13 +36,15 @@ jobs:
           npm ci
       - name: Check Python code
         run: |
-          .venv/bin/ruff check backend scripts tests start.py
+          .venv/bin/ruff check api backend scripts tests start.py
       - name: Prepare and check paper index
         run: |
           .venv/bin/python scripts/import_papers.py
           .venv/bin/python scripts/import_archive.py
           git diff --exit-code data/papers.json
       - name: Test scoring, API and archive rendering
+        env:
+          GATE_TEST_POSTGRES: postgresql://postgres:ci_local_only@127.0.0.1:5432/gatescope_test
         run: .venv/bin/python -m unittest discover -s tests
       - name: Build client
         run: |

@@ -1,19 +1,21 @@
+import hashlib
 import json
 import os
 import re
 import secrets
-import sqlite3
 import time
-from contextlib import asynccontextmanager, closing, contextmanager
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from typing import Literal
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from . import storage
 from .archive import NOTE_IDS, router
 from .engine import CATALOG, PAPERS, QUESTIONS, ROOT, complete, grade, valid
 
@@ -22,16 +24,7 @@ hasher = PasswordHasher()
 
 
 def initialize():
-    with closing(sqlite3.connect(DB)) as db:
-        db.executescript("""
-      PRAGMA journal_mode=WAL;
-      CREATE TABLE IF NOT EXISTS learner(
-        id INTEGER PRIMARY KEY, name TEXT COLLATE NOCASE UNIQUE, password TEXT,
-        journal TEXT DEFAULT '{}', active TEXT, target INTEGER DEFAULT 10);
-      CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, owner INTEGER, expires INTEGER);
-      CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY, owner INTEGER, detail TEXT);
-      CREATE INDEX IF NOT EXISTS by_owner ON history(owner, id);
-    """)
+    storage.initialize(DB)
 
 
 @asynccontextmanager
@@ -49,6 +42,7 @@ app = FastAPI(
 )
 
 
+app.add_middleware(GZipMiddleware, minimum_size=1500)
 app.include_router(router)
 
 
@@ -58,7 +52,7 @@ async def protect(req: Request, call_next):
         return Response(status_code=403)
     res = await call_next(req)
     if req.url.path.startswith("/api/"):
-        res.headers["Cache-Control"] = "no-store"
+        res.headers.setdefault("Cache-Control", "no-store")
     res.headers["X-Content-Type-Options"] = "nosniff"
     res.headers["Referrer-Policy"] = "no-referrer"
     return res
@@ -88,32 +82,30 @@ def session(conn, owner, req, res):
         max_age=30 * 86400,
         httponly=True,
         samesite="lax",
-        secure=req.url.scheme == "https" or os.getenv("SECURE_COOKIE") == "1",
+        secure=os.getenv("VERCEL") == "1"
+        or req.url.scheme == "https"
+        or os.getenv("SECURE_COOKIE") == "1",
     )
 
 
 @contextmanager
 def access(req, res=None):
-    conn = sqlite3.connect(DB, timeout=10)
-    conn.row_factory = sqlite3.Row
-    try:
-        with conn:
-            conn.execute("BEGIN IMMEDIATE")
-            row = conn.execute(
-                "SELECT * FROM sessions WHERE token=? AND expires>?",
-                (req.cookies.get("scope"), now()),
-            ).fetchone()
-            if row:
-                uid = row["owner"]
-            else:
-                require(res is not None, "Session expired. Reload the page.", 401)
-                uid = conn.execute("INSERT INTO learner DEFAULT VALUES").lastrowid
-                session(conn, uid, req, res)
-            user = conn.execute("SELECT * FROM learner WHERE id=?", (uid,)).fetchone()
-            active = json.loads(user["active"]) if user["active"] else None
-            yield conn, user, active
-    finally:
-        conn.close()
+    with storage.transaction(DB) as conn:
+        row = conn.execute(
+            "SELECT * FROM sessions WHERE token=? AND expires>?",
+            (req.cookies.get("scope"), now()),
+        ).fetchone()
+        if row:
+            uid = row["owner"]
+        else:
+            require(res is not None, "Session expired. Reload the page.", 401)
+            uid = conn.execute(
+                "INSERT INTO learner DEFAULT VALUES RETURNING id"
+            ).fetchone()["id"]
+            session(conn, uid, req, res)
+        user = conn.learner(uid)
+        active = json.loads(user["active"]) if user["active"] else None
+        yield conn, user, active
 
 
 class Login(BaseModel):
@@ -124,6 +116,22 @@ class Login(BaseModel):
 
 @app.post("/api/account")
 def account(body: Login, request: Request, response: Response):
+    if body.action != "logout":
+        host = request.client.host if request.client else "unknown"
+        if os.getenv("VERCEL") == "1":
+            host = (
+                request.headers.get(
+                    "x-vercel-forwarded-for", request.headers.get("x-forwarded-for", host)
+                )
+                .split(",")[0]
+                .strip()
+            )
+        client = hashlib.sha256(host.encode()).hexdigest()
+        require(
+            storage.admit(DB, client, now()),
+            "Too many sign-in attempts. Try again in five minutes.",
+            429,
+        )
     with access(request) as (c, u, _a):
         if body.action == "logout":
             c.execute("DELETE FROM sessions WHERE token=?", (request.cookies.get("scope"),))
@@ -136,7 +144,12 @@ def account(body: Login, request: Request, response: Response):
             "Use 3–32 letters, digits, underscores or hyphens.",
         )
         require(len(body.password) >= 8, "Use at least 8 characters for your password.")
-        other = c.execute("SELECT * FROM learner WHERE name=?", (body.name,)).fetchone()
+        if c.pg and body.action == "register":
+            # Serialize simultaneous claims for the same case-insensitive username.
+            c.execute("SELECT pg_advisory_xact_lock(17, hashtext(lower(?)))", (body.name,))
+        other = c.execute(
+            "SELECT * FROM learner WHERE lower(name)=lower(?)", (body.name,)
+        ).fetchone()
         if body.action == "register":
             require(not other, "That username is taken.", 409)
             c.execute(
@@ -162,8 +175,21 @@ def save(c, u, a):
     )
 
 
+def record_time(a, timestamp):
+    """Attribute elapsed exam time to the last open question, including revisits."""
+    if "entered" not in a:
+        return
+    stop = min(timestamp, a["end"])
+    question = a["ids"][a["index"]]
+    elapsed = a["elapsed"]
+    elapsed[question] = elapsed.get(question, 0) + max(0, stop - a["entered"])
+    a["entered"] = stop
+
+
 def submit(c, u, a):
-    detail = complete(a, now())
+    timestamp = now()
+    record_time(a, timestamp)
+    detail = complete(a, timestamp)
     c.execute(
         "INSERT INTO history(owner,detail) VALUES (?,?)", (u["id"], json.dumps(detail))
     )
@@ -179,7 +205,7 @@ def state(request: Request, response: Response):
             submit(c, u, a)
             a = None
         logs = [
-            json.loads(r[0])
+            json.loads(r["detail"])
             for r in c.execute(
                 "SELECT detail FROM history WHERE owner=? ORDER BY id DESC", (u["id"],)
             )
@@ -262,6 +288,8 @@ def start(body: Start, request: Request):
             "end": t + 60000 * body.minutes if body.minutes else 0,
             "version": 0,
         }
+        if body.paper:
+            a.update(entered=t, elapsed={})
         save(c, u, a)
         return a
 
@@ -303,6 +331,8 @@ def update(body: Update, request: Request):
             all(a["answers"].get(i) == body.answers.get(i) for i in a["revealed"]),
             "Checked answers are locked.",
         )
+        if body.index != a["index"]:
+            record_time(a, now())
         a.update(
             index=body.index,
             visited=list(dict.fromkeys([*a.get("visited", []), ids[body.index]])),
@@ -323,5 +353,5 @@ def update(body: Update, request: Request):
         return a
 
 
-if (ROOT / "dist").exists():
+if not storage.hosted() and (ROOT / "dist").exists():
     app.mount("/", StaticFiles(directory=ROOT / "dist", html=True))
