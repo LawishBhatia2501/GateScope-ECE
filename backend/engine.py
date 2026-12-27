@@ -63,9 +63,7 @@ def grade(q, value):
 
 
 def complete(attempt, now):
-    items = {
-        i: grade(QUESTIONS[i], attempt["answers"].get(i, "")) for i in attempt["ids"]
-    }
+    items = {i: grade(QUESTIONS[i], attempt["answers"].get(i, "")) for i in attempt["ids"]}
     attempt.update(
         revealed=items,
         score=round(sum(x["thirds"] for x in items.values()) / 3, 2),

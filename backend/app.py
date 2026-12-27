@@ -122,9 +122,7 @@ class Login(BaseModel):
 def account(body: Login, request: Request, response: Response):
     with access(request) as (c, u, _a):
         if body.action == "logout":
-            c.execute(
-                "DELETE FROM sessions WHERE token=?", (request.cookies.get("scope"),)
-            )
+            c.execute("DELETE FROM sessions WHERE token=?", (request.cookies.get("scope"),))
             response.delete_cookie("scope")
             return {"ok": True}
         require(u["name"] is None, "Sign out first.")
@@ -147,7 +145,7 @@ def account(body: Login, request: Request, response: Response):
             try:
                 hasher.verify(other["password"], body.password)
             except VerifyMismatchError:
-                raise HTTPException(401, "Invalid username or password.")
+                raise HTTPException(401, "Invalid username or password.") from None
             owner = other["id"]
         session(c, owner, request, response)
         return {"ok": True}
@@ -231,8 +229,7 @@ def start(body: Start, request: Request):
     with access(request) as (c, u, a):
         require(not a, "You already have a session. Reload to resume.", 409)
         require(
-            len(set(body.ids)) == len(body.ids)
-            and all(i in QUESTIONS for i in body.ids),
+            len(set(body.ids)) == len(body.ids) and all(i in QUESTIONS for i in body.ids),
             "Invalid set",
         )
         t = now()
@@ -282,9 +279,7 @@ def update(body: Update, request: Request):
             "Invalid question",
         )
         require(
-            all(
-                len(v) <= 40 and valid(QUESTIONS[i], v) for i, v in body.answers.items()
-            ),
+            all(len(v) <= 40 and valid(QUESTIONS[i], v) for i, v in body.answers.items()),
             "Enter a valid number or option.",
         )
         require(

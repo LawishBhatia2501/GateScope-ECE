@@ -63,9 +63,7 @@ class Sessions(unittest.TestCase):
         for year in (2024, 2025, 2026):
             qs = [q for q in QUESTIONS.values() if q["year"] == year]
             self.assertEqual([q["number"] for q in qs], list(range(1, 66)))
-            answers = {
-                q["id"]: q["answer"].split()[0] for q in qs if q["answer"] != "MTA"
-            }
+            answers = {q["id"]: q["answer"].split()[0] for q in qs if q["answer"] != "MTA"}
             run = self.start(180, [q["id"] for q in qs])
             result = self.update(run, "submit", answers=answers)
             self.assertEqual(result["score"], 100)
@@ -107,9 +105,7 @@ class Sessions(unittest.TestCase):
         self.post("account", action="register", **auth)
         self.post("account", action="logout")
         self.assertEqual(self.state()["journal"], {})
-        self.post(
-            "account", 401, action="login", name=auth["name"], password="unexpected"
-        )
+        self.post("account", 401, action="login", name=auth["name"], password="unexpected")
         self.post("account", action="login", **auth)
         self.assertEqual(self.state()["journal"]["2025-38"]["note"], "remember")
 
@@ -117,6 +113,4 @@ class Sessions(unittest.TestCase):
         self.post("start", 400, title="Duplicates", ids=["lab-1", "lab-1"], minutes=10)
         self.post("journal", 422, target=0)
         self.update(self.start(), "submit", 400, answers={"2026-15": "AA"})
-        self.assertEqual(
-            TestClient(api.app).post("/api/start", json={}).status_code, 403
-        )
+        self.assertEqual(TestClient(api.app).post("/api/start", json={}).status_code, 403)
