@@ -15,7 +15,11 @@ from backend.engine import PAPERS
 class Packaging(unittest.TestCase):
     def test_function_dependencies_match_local_pins(self):
         root = Path(__file__).resolve().parents[1]
-        runtime = (root / "requirements-app.txt").read_text().splitlines()
+        runtime = [
+            line
+            for line in (root / "requirements-app.txt").read_text().splitlines()
+            if not line.startswith(("pymupdf", "pillow"))
+        ]
         postgres = [
             line
             for line in (root / "requirements.txt").read_text().splitlines()

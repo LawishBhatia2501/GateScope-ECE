@@ -12,6 +12,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -43,7 +44,12 @@ app = FastAPI(
 
 
 app.add_middleware(GZipMiddleware, minimum_size=1500)
-app.include_router(router)
+if os.getenv("VERCEL") != "1":
+    app.include_router(router)
+
+    @app.get("/api/catalog")
+    def catalog():
+        return JSONResponse(CATALOG, headers={"Cache-Control": "public, max-age=300"})
 
 
 @app.middleware("http")
@@ -198,7 +204,7 @@ def submit(c, u, a):
 
 
 @app.get("/api/state")
-def state(request: Request, response: Response):
+def state(request: Request, response: Response, compact: bool = False):
     with access(request, response) as (c, u, a):
         expired = bool(a and a["end"] and a["end"] <= now())
         if expired:
@@ -216,7 +222,7 @@ def state(request: Request, response: Response):
             "target": u["target"],
             "active": a,
             "history": logs,
-            "catalog": CATALOG,
+            **({} if compact else {"catalog": CATALOG}),
             "serverTime": now(),
             "expired": expired,
         }
@@ -294,6 +300,11 @@ def start(body: Start, request: Request):
         return a
 
 
+class Step(BaseModel):
+    index: int = Field(ge=0, le=64)
+    at: int = Field(ge=0)
+
+
 class Update(BaseModel):
     token: str
     version: int
@@ -301,11 +312,33 @@ class Update(BaseModel):
     answers: dict[str, str]
     flags: list[str]
     action: Literal["save", "check", "submit", "discard"] = "save"
+    steps: list[Step] = Field(default_factory=list, max_length=256)
+    write_id: str | None = Field(default=None, max_length=64)
+
+
+def apply_steps(a, steps, timestamp):
+    """Preserve visits between background writes. Never use client time to extend an exam."""
+    visited = dict.fromkeys(a.get("visited", []))
+    for step in steps:
+        record_time(a, min(timestamp, max(a["entered"], step.at)))
+        a["index"] = step.index
+        visited[a["ids"][step.index]] = None
+    a["visited"] = list(visited)
 
 
 @app.post("/api/update")
 def update(body: Update, request: Request):
     with access(request) as (c, u, a):
+        # A successful write may have lost its HTTP response during a disconnect.
+        if (
+            a
+            and body.action == "save"
+            and body.write_id
+            and a["token"] == body.token
+            and body.write_id == a.get("lastWrite")
+            and a["version"] == body.version + 1
+        ):
+            return a
         require(
             a and a["token"] == body.token and a["version"] == body.version,
             "This session changed in another tab. Reload to get the latest answers.",
@@ -331,6 +364,14 @@ def update(body: Update, request: Request):
             all(a["answers"].get(i) == body.answers.get(i) for i in a["revealed"]),
             "Checked answers are locked.",
         )
+        if body.steps:
+            require(
+                a.get("paper") and "entered" in a and body.steps[-1].index == body.index,
+                "Invalid visit sequence",
+            )
+            apply_steps(a, body.steps, now())
+        if body.write_id:
+            a["lastWrite"] = body.write_id
         if body.index != a["index"]:
             record_time(a, now())
         a.update(

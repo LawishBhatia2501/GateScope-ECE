@@ -202,6 +202,35 @@ class Sessions(unittest.TestCase):
         with patch.object(api, "now", return_value=t + 300000):
             self.post("account", 401, **bad)
 
+    def test_compact_state_has_no_catalog(self):
+        state = self.client.get("/api/state?compact=true").json()
+        self.assertNotIn("catalog", state)
+        self.assertEqual(
+            self.client.get("/api/catalog").json(), self.start_state["catalog"]
+        )
+
+    def test_batched_visits_lost_ack_and_conflicting_tab(self):
+        ids = PAPERS["mock-01"]
+        a = self.post("start", ids=ids, title="Full", paper="mock-01", minutes=180)
+        t = a["started"]
+        body = dict(
+            index=5,
+            answers={ids[0]: "A"},
+            steps=[{"index": 2, "at": t + 2000}, {"index": 5, "at": t + 4000}],
+            write_id="one",
+        )
+        with patch.object(api, "now", return_value=t + 5000):
+            saved = self.update(a, **body)
+            self.assertEqual(saved["elapsed"], {ids[0]: 2000, ids[2]: 2000})
+            self.assertEqual(saved["visited"], [ids[0], ids[2], ids[5]])
+            self.assertEqual(self.update(a, **body), saved)
+            self.update(a, status=409, write_id="two")
+            self.update(saved, status=400, index=4, steps=[{"index": 5, "at": t + 6000}])
+        with patch.object(api, "now", return_value=a["end"] + 10):
+            report = self.update(saved, answers={}, steps=[{"index": 5, "at": t}])
+        self.assertEqual(report["score"], 1)
+        self.assertEqual(sum(report["elapsed"].values()), 10800000)
+
     def test_validation(self):
         self.post("start", 400, title="Duplicates", ids=["lab-1", "lab-1"], minutes=10)
         self.post("journal", 422, target=0)

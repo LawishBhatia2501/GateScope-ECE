@@ -4,9 +4,7 @@ import json
 from io import BytesIO
 from threading import Lock
 
-import pymupdf
 from fastapi import APIRouter, HTTPException, Response
-from PIL import Image
 
 from .engine import ROOT
 from .papers import INDEX
@@ -23,6 +21,8 @@ render_lock = Lock()
 
 @router.get("/api/paper/{code}/{number}")
 def render(code: str, number: int):
+    import pymupdf
+
     doc = PAPERS.get(code)
     if doc is None or not 1 <= number <= doc["pages"]:
         raise HTTPException(404, "Unknown paper or page")
@@ -60,6 +60,9 @@ def shared_start(doc, rows, first):
 @router.get("/api/item/{code}/{number}")
 def question_image(code: str, number: int):
     """Show a single question, including shared data for older linked pairs."""
+    import pymupdf
+    from PIL import Image
+
     rows = INDEX.get(code)
     if not rows or not 1 <= number <= 65:
         raise HTTPException(404, "Unknown question")
