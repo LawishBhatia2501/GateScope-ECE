@@ -332,3 +332,113 @@ test("2015 questions decode in a web browser without the printed key", async ({
     expect(width).toBeGreaterThan(200);
   }
 });
+
+test("the desk and study guide open while personal progress is loading", async ({
+  page: p,
+}) => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  await p.route("**/api/state?compact=true", async (route) => {
+    await gate;
+    await route.continue();
+  });
+  await p.reload({ waitUntil: "domcontentloaded" });
+  try {
+    await expect(p.getByText("Syncing progress…")).toBeVisible();
+    await button(p, "Study topic").click();
+    await expect(p.getByText(/Worked example/).first()).toBeVisible();
+  } finally {
+    release();
+  }
+  await expect(button(p, "Sign in").first()).toBeVisible();
+});
+
+test("a blocked save never blocks navigation or drops later answers", async ({
+  page: p,
+}) => {
+  await button(p, "Mock tests").click();
+  await button(p, "10 original mocks").click();
+  await begin(p);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const writes: string[] = [];
+  await p.route("**/api/update", async (route) => {
+    writes.push(route.request().postDataJSON().action);
+    if (writes.length === 1) await gate;
+    await route.continue();
+  });
+  try {
+    await p.getByLabel(/A. is$/).check();
+    await button(p, "Save & Next").click();
+    await expect(p.getByText("Question No. 2")).toBeVisible();
+    await button(p, "Mark for Review & Next").click();
+    await button(p, "EC Electronics and Communication Engineering").click();
+    await p.getByLabel("Numerical answer").fill("12");
+    await button(p, "Save & Next").click();
+    await expect(button(p, "Question 1, Answered")).toBeVisible();
+    await button(p, "Submit").click();
+    await expect(p.getByRole("dialog")).toContainText(
+      "2 of 65 responses saved",
+    );
+    await button(p, "Confirm submission").click();
+    expect(writes).toEqual(["save"]);
+  } finally {
+    release();
+  }
+  await expect(p.locator(".big")).toHaveText("2 / 100 marks");
+  await expect(button(p, "Flagged 1")).toBeVisible();
+  expect(writes).toEqual(["save", "save", "submit"]);
+});
+test("a lost acknowledgement retries safely without overwriting the next draft", async ({
+  page: p,
+}) => {
+  await button(p, "Mock tests").click();
+  await button(p, "10 original mocks").click();
+  await begin(p);
+  await p.route(
+    "**/api/update",
+    async (route) => {
+      await route.fetch();
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await p.getByLabel(/A. is$/).check();
+  await button(p, "Save & Next").click();
+  await p.locator(".examOptions input").first().check();
+  await expect(p.locator(".examFoot")).toContainText("Unsaved response");
+  await expect
+    .poll(async () =>
+      p.evaluate(
+        () =>
+          Object.keys(sessionStorage).filter((k) =>
+            k.startsWith("gatescope:sync:"),
+          ).length,
+      ),
+    )
+    .toBe(0);
+  await expect(p.locator(".examOptions input").first()).toBeChecked();
+  await button(p, "Question 1, Answered").click();
+  await expect(p.getByLabel(/A. is$/)).toBeChecked();
+});
+test("the study desk offers a short retry set without skipped questions", async ({
+  page: p,
+}) => {
+  await button(p, "Start mini mock").click();
+  await p.locator(".opt").first().click();
+  await submit(p);
+  await button(p, "Study desk").click();
+  await button(p, "Retry 1 question").click();
+  await expect(p.getByText("Question 1 of 1")).toBeVisible();
+});
+test("save and submit includes the last edited response", async ({
+  page: p,
+}) => {
+  await button(p, "Mock tests").click();
+  await button(p, "10 original mocks").click();
+  await begin(p);
+  await p.getByLabel(/A. is$/).check();
+  await button(p, "Submit").click();
+  await button(p, "Save and submit").click();
+  await expect(p.locator(".big")).toHaveText("1 / 100 marks");
+});

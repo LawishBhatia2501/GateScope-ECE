@@ -9,15 +9,9 @@ import {
   PanelRight,
   X,
 } from "lucide-react";
-import {
-  type Q,
-  type Run,
-  type Report,
-  api,
-  description,
-  subjects,
-} from "./model";
-import { Calc, Question } from "./Exam";
+import { type Q, type Run, type Report, subjects } from "./model";
+import { useExamSync } from "./useExamSync";
+import { Calc, Question, useWarmQuestions } from "./Exam";
 
 const states = [
   "Not Visited",
@@ -412,14 +406,22 @@ export function CBT({
   name: string;
   map: Record<string, Q>;
   offset: number;
-  exit: (r?: Report) => Promise<void>;
+  exit: (r?: Report, parked?: Run) => Promise<void>;
 }) {
-  const [a, set] = useState(initial),
-    [draft, change] = useState(
-      initial.answers[initial.ids[initial.index]] || "",
-    ),
-    [busy, lock] = useState(false),
-    [error, warn] = useState(""),
+  const {
+    a,
+    draft,
+    change,
+    busy,
+    saving,
+    syncError,
+    conflict,
+    retry,
+    move,
+    finish,
+  } = useExamSync(initial, offset, exit);
+  useWarmQuestions(a, map);
+  const [error, warn] = useState(""),
     [popup, show] = useState(""),
     [calc, openCalc] = useState(false),
     [collapsed, collapse] = useState(() => innerWidth < 860);
@@ -435,43 +437,26 @@ export function CBT({
   const ids = sections[section];
   const time =
     Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
-  async function send(next: Run, action = "save", park = false) {
-    if (busy) return;
-    lock(true);
-    warn("");
-    try {
-      const data = await api<Run | Report>("update", {
-        token: a.token,
-        version: a.version,
-        index: next.index,
-        answers: next.answers,
-        flags: next.flags,
-        action,
-      });
-      if ("finished" in data || action === "discard" || park) {
-        await exit("finished" in data ? data : undefined);
-        return;
-      }
-      set(data);
-      change(data.answers[data.ids[data.index]] || "");
-      if (main.current) main.current.scrollTop = 0;
-      if (innerWidth < 860) collapse(true);
-    } catch (e) {
-      warn(description(e));
-    } finally {
-      lock(false);
-    }
-  }
   useEffect(() => {
     const i = setInterval(() => tick(remaining()), 350);
     return () => clearInterval(i);
   }, []);
+  useEffect(() => {
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (popup) show("");
+      else if (calc) openCalc(false);
+      else if (innerWidth < 860) collapse(true);
+    };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [popup, calc]);
   const expired = useRef(false);
   useEffect(() => {
     if (!seconds && !busy && !expired.current) {
       expired.current = true;
       show("");
-      send(a, "submit");
+      finish("submit");
     }
   }, [seconds, busy]);
   function navigate(index: number, mode = "jump") {
@@ -491,9 +476,14 @@ export function CBT({
       }
       if (draft) next.answers[id] = draft;
       else delete next.answers[id];
-      if (mode === "review") next.flags.push(id);
+      if (mode === "review" || (mode === "submit" && a.flags.includes(id)))
+        next.flags.push(id);
     }
-    send(next);
+    warn("");
+    move(next);
+    if (mode === "submit") finish("submit");
+    if (main.current) main.current.scrollTop = 0;
+    if (innerWidth < 860) collapse(true);
   }
   const after = a.index === 64 ? 0 : a.index + 1;
   const marks = q.kind !== "MCQ" || q.requires ? "0" : q.marks + "/3";
@@ -554,6 +544,16 @@ export function CBT({
               <em>{marks}</em>
             </span>
           </div>
+          {syncError && (
+            <div className="alert" role="alert">
+              {syncError}
+              {conflict ? (
+                <button onClick={() => location.reload()}>Reload</button>
+              ) : (
+                <button onClick={() => retry()}>Retry now</button>
+              )}
+            </div>
+          )}
           {error && (
             <div role="alert" className="alert">
               {error}
@@ -565,8 +565,8 @@ export function CBT({
               Question No. {section ? a.index - 9 : a.index + 1}{" "}
               {q.legacy && <small>Printed Q{q.printed}</small>}
             </h2>
-            <div className="stem">
-              <Question key={id} q={q} exam />
+            <div className="stem" inert={busy}>
+              <Question key={id} q={q} exam priority />
               {q.kind === "NAT" ? (
                 <Keypad value={draft} onChange={change} />
               ) : (
@@ -670,13 +670,15 @@ export function CBT({
       </div>
       <div className="examFoot" aria-live="polite">
         {busy
-          ? "Saving…"
+          ? "Finishing…"
           : dirty
             ? "Unsaved response · Use Save & Next or Mark for Review & Next"
-            : "GateScope · " +
-              (a.paper?.startsWith("2013")
-                ? "Provisional key"
-                : "Practice examination")}
+            : saving
+              ? "Syncing responses…"
+              : "GateScope · " +
+                (a.paper?.startsWith("2013")
+                  ? "Provisional key"
+                  : "Practice examination")}
       </div>
       {calc && <Calc close={() => openCalc(false)} />}
       {popup && (
@@ -743,7 +745,7 @@ export function CBT({
                     className="examBtn blueBtn"
                     onClick={() => {
                       close();
-                      send(a, "save", true);
+                      finish("park");
                     }}
                   >
                     Study desk
@@ -758,7 +760,7 @@ export function CBT({
                   className="examBtn"
                   onClick={() => {
                     close();
-                    send(a, "discard");
+                    finish("discard");
                   }}
                 >
                   Confirm discard
@@ -794,10 +796,13 @@ export function CBT({
                   responses saved. Saved answers marked for review count toward
                   your score.
                 </p>
+                {saving && (
+                  <p>Syncing changes. Submission will wait for the server.</p>
+                )}
                 {dirty && (
                   <p className="notice">
-                    Your current edit is unsaved. Return to the question and
-                    save it before submitting to include this change.
+                    Your current edit is unsaved. Save and submit to include it,
+                    or return to the exam to keep working.
                   </p>
                 )}
                 <div className="actions mt">
@@ -808,10 +813,11 @@ export function CBT({
                     className="examBtn blueBtn"
                     onClick={() => {
                       close();
-                      send(a, "submit");
+                      if (dirty) navigate(a.index, "submit");
+                      else finish("submit");
                     }}
                   >
-                    Confirm submission
+                    {dirty ? "Save and submit" : "Confirm submission"}
                   </button>
                 </div>
               </>

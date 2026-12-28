@@ -62,7 +62,8 @@ export type Verdict = {
 export type Run = {
   paper?: string;
   visited?: string[];
-  elapsed?: Record<string,number>;
+  lastWrite?: string;
+  elapsed?: Record<string, number>;
   token: string;
   title: string;
   ids: string[];
@@ -115,23 +116,37 @@ export const description = (error: unknown) =>
   error instanceof Error ? error.message : "Unable to connect.";
 export const missed = (v?: Verdict) =>
   v?.result === "blocked" || v?.result === "wrong" || v?.result === "blank";
-export async function api<T>(route: string, data?: object): Promise<T> {
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+export async function api<T>(
+  route: string,
+  data?: object,
+  timeout = 30000,
+): Promise<T> {
   const res = await fetch(
     "/api/" + route,
     data
       ? {
+          signal: AbortSignal.timeout(timeout),
           method: "POST",
           headers: { "Content-Type": "application/json", "X-GateScope": "1" },
           body: JSON.stringify(data),
         }
-      : {},
+      : { signal: AbortSignal.timeout(timeout) },
   );
   if (!res.ok) {
     let detail = (await res.json().catch(() => null))?.detail;
-    throw Error(
+    throw new ApiError(
       typeof detail === "string"
         ? detail
         : "Request failed. Check the connection or reload.",
+      res.status,
     );
   }
   return res.json();

@@ -48,7 +48,7 @@ import {
   duration,
 } from "./model";
 import { guide } from "./guide";
-import { Exam, Question, Feedback } from "./Exam";
+import { Exam, Question, Feedback, imageUrl } from "./Exam";
 import "@fontsource-variable/dm-sans";
 import "@fontsource-variable/manrope";
 import "./app.css";
@@ -154,6 +154,7 @@ function TopicIcon({ i }: { i: number }) {
     </span>
   );
 }
+const catalogPromise = api<Q[]>("catalog");
 function App() {
   const [s, set] = useState<State>(),
     [page, setPage] = useState<Page>("desk"),
@@ -178,6 +179,14 @@ function App() {
   const delta = useRef(0);
   const [reviewFilter, filterReview] = useState<ReviewFilter>("All");
   const [pendingPaper, prepare] = useState("");
+  useEffect(() => {
+    if (!pendingPaper || !s) return;
+    const first = s.catalog.find((q) => q.paper === pendingPaper);
+    if (first && !first.text) {
+      const image = new Image();
+      image.src = imageUrl(first);
+    }
+  }, [pendingPaper, s?.catalog]);
   function go(next: Page) {
     openMenu(false);
     open("");
@@ -189,16 +198,52 @@ function App() {
     setReport(r);
     go("report");
   }
+  const ready = useRef<Promise<State> | null>(null);
+  const [connecting, connect] = useState(true);
   async function refresh() {
-    let data = await api<State>("state");
+    const profile = api<Omit<State, "catalog">>("state?compact=true");
+    const [data, catalog] = await Promise.all([profile, catalogPromise]);
     delta.current = data.serverTime - Date.now();
-    set(data);
+    const loaded = { ...data, catalog };
+    set(loaded);
+    connect(false);
     if (data.expired) inspect(data.history[0]);
-    return data;
+    return loaded;
   }
   useEffect(() => {
-    refresh().catch((e) => err(description(e)));
+    const boot = refresh();
+    ready.current = boot;
+    catalogPromise
+      .then((catalog) =>
+        set(
+          (current) =>
+            current ?? {
+              catalog,
+              name: null,
+              active: null,
+              history: [],
+              journal: {},
+              target: 10,
+              expired: false,
+              serverTime: Date.now(),
+            },
+        ),
+      )
+      .catch(() => {});
+    boot.catch((e) => err(description(e)));
   }, []);
+  async function leaveExam(r?: Report, parked?: Run) {
+    if (r) {
+      set(
+        (prev) =>
+          prev && { ...prev, active: null, history: [r, ...prev.history] },
+      );
+      inspect(r);
+    } else {
+      set((prev) => prev && { ...prev, active: parked ?? null });
+      go("desk");
+    }
+  }
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
     localStorage.setItem("mode", dark ? "dark" : "light");
@@ -218,6 +263,7 @@ function App() {
     lock(true);
     err("");
     try {
+      if (connecting) await ready.current;
       await f();
     } catch (e) {
       err(description(e));
@@ -248,6 +294,12 @@ function App() {
       journal[q.id]?.bookmark ||
       journal[q.id]?.note?.trim(),
   );
+  const mistakes = [...new Set(history.flatMap((r) => r.ids))]
+    .filter((id) => log[id]?.result === "wrong")
+    .map((id) => map[id]);
+  const revisionYears = [
+    ...new Set(queue.map((q) => q.year).filter(Boolean)),
+  ].sort((a, b) => b - a);
   const reviewed = (qs: Q[]) =>
     qs.filter((q) => log[q.id] && log[q.id].result !== "blank").length;
   const attempted = history
@@ -277,8 +329,10 @@ function App() {
             ? journal[q.id]?.note?.trim()
             : filter === "unseen"
               ? !log[q.id]
-              : missed(log[q.id]))) &&
-      [q.topic, subjects[q.subject], label(q), q.year]
+              : filter === "wrong" || filter === "blank"
+                ? log[q.id]?.result === filter
+                : missed(log[q.id]))) &&
+      [q.topic, subjects[q.subject], label(q), q.year, q.text]
         .join(" ")
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
@@ -302,6 +356,11 @@ function App() {
       return;
     }
     act(async () => {
+      if (connecting && (await ready.current)?.active) {
+        prepare("");
+        open("resume");
+        return;
+      }
       const a = await api<Run>("start", {
         ids: qs.map((q) => q.id),
         minutes: time,
@@ -366,7 +425,7 @@ function App() {
   }
   const topics = Array.from(
     new Set(
-      bank
+      (page === "revision" ? queue : bank)
         .filter((q) => subject < 0 || q.subject === subject)
         .map((q) => q.topic),
     ),
@@ -437,11 +496,7 @@ function App() {
         initial={active}
         offset={delta.current}
         map={map}
-        exit={async (r) => {
-          const updated = await refresh();
-          if (r) inspect(r);
-          else if (!updated.expired) go("desk");
-        }}
+        exit={leaveExam}
       />
     );
   if (page === "session" && active)
@@ -452,9 +507,9 @@ function App() {
         map={map}
         star={star}
         exit={async (r) => {
+          if (r) return leaveExam(r);
           const updated = await refresh();
-          if (r) inspect(r);
-          else if (!updated.expired) go("desk");
+          if (!updated.expired) go("desk");
         }}
         alerts={alerts}
       />
@@ -563,7 +618,11 @@ function App() {
               >
                 {dark ? <Sun /> : <Moon />}
               </button>
-              {authButton}
+              {connecting ? (
+                <small role="status">Syncing progress…</small>
+              ) : (
+                authButton
+              )}
             </div>
           </div>
         </header>
@@ -699,6 +758,30 @@ function App() {
                       </div>
                     </div>
                   </section>
+                  {!!mistakes.length && (
+                    <section className="panel">
+                      <div className="row">
+                        <h3>Retry mistakes</h3>
+                        <span className="badge">
+                          {mistakes.length} incorrect
+                        </span>
+                      </div>
+                      <p>
+                        Start with your most recent mistakes. Correct answers
+                        leave this list.
+                      </p>
+                      <button
+                        className="btn wide mt"
+                        onClick={() =>
+                          start(mistakes.slice(0, 10), 0, "Retry mistakes")
+                        }
+                      >
+                        <RotateCcw />
+                        Retry {Math.min(10, mistakes.length)}{" "}
+                        {mistakes.length === 1 ? "question" : "questions"}
+                      </button>
+                    </section>
+                  )}
                   <section className="panel mini">
                     <div className="row">
                       <span className="ico blue">
@@ -788,6 +871,10 @@ function App() {
                     }}
                   >
                     <option value={-1}>All subjects</option>
+                    {page === "revision" &&
+                      queue.some((q) => q.subject === 10) && (
+                        <option value={10}>Earlier EC papers</option>
+                      )}
                     {subjects.map((g, i) => (
                       <option value={i} key={i}>
                         {g}
@@ -810,7 +897,7 @@ function App() {
                     onChange={(e) => pickYear(+e.target.value)}
                   >
                     <option value={0}>All years</option>
-                    {years.map((y) => (
+                    {(page === "revision" ? revisionYears : years).map((y) => (
                       <option key={y}>{y}</option>
                     ))}
                   </select>
@@ -833,6 +920,8 @@ function App() {
                     <option value="saved">Bookmarked</option>
                     <option value="notes">With notes</option>
                     <option value="missed">Missed</option>
+                    <option value="wrong">Incorrect only</option>
+                    <option value="blank">Skipped only</option>
                     {page === "bank" && <option value="unseen">Unseen</option>}
                   </select>
                 </div>

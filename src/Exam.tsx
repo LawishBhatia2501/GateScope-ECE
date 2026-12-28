@@ -23,7 +23,37 @@ import {
   description,
   duration,
 } from "./model";
-export function Question({ q, exam = false }: { q: Q; exam?: boolean }) {
+export function imageUrl(q: Q) {
+  return q.legacy
+    ? "/api/item/" + q.paper + "/" + q.number
+    : "/questions/" + q.id + ".webp";
+}
+export function useWarmQuestions(a: Run, map: Record<string, Q>) {
+  const next = a.ids[(a.index + 1) % a.ids.length];
+  const second = a.ids[(a.index + 2) % a.ids.length];
+  const section = a.paper && a.index < 10 ? a.ids[10] : undefined;
+  useEffect(() => {
+    const connection = (
+      navigator as Navigator & { connection?: { saveData?: boolean } }
+    ).connection;
+    if (connection?.saveData) return;
+    for (const id of new Set([next, second, section])) {
+      if (!id || map[id].text) continue;
+      const image = new Image();
+      image.fetchPriority = "low";
+      image.src = imageUrl(map[id]);
+    }
+  }, [next, second, section]);
+}
+export function Question({
+  q,
+  exam = false,
+  priority = false,
+}: {
+  q: Q;
+  exam?: boolean;
+  priority?: boolean;
+}) {
   const [zoom, setZoom] = useState(false),
     [failed, fail] = useState(false);
   if (q.text) return <h2 className="mt">{q.text}</h2>;
@@ -45,7 +75,10 @@ export function Question({ q, exam = false }: { q: Q; exam?: boolean }) {
       </div>
       {failed ? (
         <p>
-          Image unavailable. Verify that the paper archive has been imported.
+          Question image unavailable.{" "}
+          <button className="link" onClick={() => fail(false)}>
+            Retry image
+          </button>
         </p>
       ) : (
         <button
@@ -54,12 +87,9 @@ export function Question({ q, exam = false }: { q: Q; exam?: boolean }) {
           onClick={() => setZoom(true)}
         >
           <img
-            loading="lazy"
-            src={
-              q.legacy
-                ? "/api/item/" + q.paper + "/" + q.number
-                : "/questions/" + q.id + ".webp"
-            }
+            loading={priority ? "eager" : "lazy"}
+            fetchPriority={priority ? "high" : "auto"}
+            src={imageUrl(q)}
             alt={label(q) + " – " + q.topic}
             onError={() => fail(true)}
           />
@@ -71,15 +101,7 @@ export function Question({ q, exam = false }: { q: Q; exam?: boolean }) {
             <X />
             Close
           </button>
-          <img
-            loading="lazy"
-            src={
-              q.legacy
-                ? "/api/item/" + q.paper + "/" + q.number
-                : "/questions/" + q.id + ".webp"
-            }
-            alt={q.topic}
-          />
+          <img loading="lazy" src={imageUrl(q)} alt={q.topic} />
         </div>
       )}
     </div>
@@ -219,12 +241,15 @@ export function Exam({
     flag = a.flags.includes(q.id),
     n = a.ids.filter((id) => a.answers[id]).length;
   const timed = !!a.end;
+  useWarmQuestions(a, map);
   function send(next: Run, action = "save", pause = false) {
     if (closing.current) return;
     if (action !== "save" || pause) lock(true);
     status(false);
     const update = async () => {
       if (closing.current) return;
+      // Later input supersedes queued keystrokes. Checks and exits always run.
+      if (action === "save" && !pause && latest.current !== next) return;
       try {
         const data = await api<Run | Report>("update", {
           token: next.token,

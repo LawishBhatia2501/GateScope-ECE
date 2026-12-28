@@ -46,7 +46,11 @@ In **Mock tests**, choose a year group or **10 original mocks**. Select **Start 
 
 ![Fifteen years of GATE EC papers](docs/archive.png)
 
+Full exams change questions immediately and sync responses in the background. Keep the tab open if the footer shows pending changes. A temporary connection failure triggers retries. Reloading the same tab can restore queued saves for the same attempt. The server deadline still applies and only responses received before expiry count. Use **Save and submit** to include an edited final response.
+
 ## Review your progress
+
+The desk offers a short retry set of up to ten recent mistakes. Correct answers drop out of this set. In Revision, filter incorrect and skipped questions separately, including questions from earlier papers.
 
 Each full paper lists your last score, best score and number of attempts. Open **Last report** to review your answers or try the paper again. Use **Flagged**, **Incorrect**, **Skipped** or **Over 3 min** in a report to build a focused practice set. Filters appear when matching questions exist. Time per question includes revisits and time away while that question was open.
 
@@ -70,9 +74,9 @@ On the live demo, the FastAPI backend stores account and study data in Neon Post
 
 ### Deploy to Vercel
 
-Import the repository as a Vite project and connect an isolated PostgreSQL database through `DATABASE_URL` in Vercel. Keep database credentials server-side. Give preview deployments a separate database if you enable them. The production function runs in Singapore.
+Import the repository as a Vite project and connect an isolated PostgreSQL database through `DATABASE_URL` in Vercel. Keep database credentials server-side. Give preview deployments a separate database if you enable them. The production function runs in Singapore. Vercel serves the public catalogue and pre-rendered archive images from its CDN. The personal state request runs separately so the guide and subject filters can open while progress syncs.
 
-`scripts/vercel-build.sh` downloads official sources and prepares the question bank before Vite builds the client. `api/index.py` exposes the Python backend. The first database request creates the tables. For local PostgreSQL testing, set `GATESCOPE_DATABASE_URL` to a disposable database and install `requirements.txt`.
+`scripts/vercel-build.sh` downloads official sources and prepares the question bank, builds the client and exports the public catalogue and archive images with `scripts/export_assets.py`. `api/index.py` exposes the Python backend. The first database request creates the tables. For local PostgreSQL testing, set `GATESCOPE_DATABASE_URL` to a disposable database and install `requirements.txt`.
 
 ## Development
 
