@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -43,6 +44,8 @@ class Sessions(unittest.TestCase):
         self.addCleanup(saved.stop)
         api.initialize()
         self.client = TestClient(api.app, headers={"X-GateScope": "1"})
+        self.auth = {"name": "test_user", "password": "test-long-password"}
+        self.post("account", action="register", **self.auth)
         self.start_state = self.state()
 
     def state(self):
@@ -166,10 +169,81 @@ class Sessions(unittest.TestCase):
         self.update(checked, "discard")
         self.assertFalse(self.state()["history"])
 
-    def test_guest_upgrade_and_account_isolation(self):
+    def test_guest_does_not_persist(self):
+        self.post("account", action="logout")
+        with patch.object(
+            api.storage, "transaction", side_effect=AssertionError("guest DB access")
+        ):
+            self.assertIsNone(self.state()["name"])
+            result = self.post("guest/grade", ids=["2026-15"], answers={"2026-15": "D"})
+            self.assertEqual(result["score"], 1)
+            self.post("guest/grade", 400, ids=["unknown"], answers={})
+        self.assertFalse(self.client.cookies)
+        self.post("journal", 401, question="2026-15", bookmark=True)
+        self.post("start", 401, ids=["2026-15"], title="guest", minutes=0)
+        with api.storage.transaction(api.DB) as db:
+            uid = db.execute("INSERT INTO learner DEFAULT VALUES RETURNING id").fetchone()[
+                "id"
+            ]
+            db.execute(
+                "INSERT INTO sessions VALUES(?,?,?)", ("legacy", uid, api.now() + 50000)
+            )
+        self.client.cookies.set("scope", "legacy")
+        self.post("journal", 401, question="2026-15", bookmark=True)
+        self.assertIsNone(self.state()["active"])
+
+    def test_replace_attempt_atomically_preserves_history(self):
+        first = self.update(self.start(), "submit")
+        run = self.start(10)
+        saved = self.update(run, answers={"2026-15": "D"}, flags=run["ids"])
+        new = {"ids": run["ids"], "minutes": 10, "title": "Retake"}
+        self.post("start", 409, **new)
+        self.post("start", 409, replace=run, **new)
+        self.post("start", 400, replace=saved, **{**new, "ids": ["unknown"]})
+        self.assertEqual(self.state()["active"], saved)
+        fresh = self.post("start", replace=saved, **new)
+        self.assertNotEqual(fresh["token"], run["token"])
+        self.assertEqual(fresh["answers"], {})
+        self.assertEqual(fresh["flags"], [])
+        self.assertEqual(fresh["version"], 0)
+        self.assertEqual(self.state()["history"], [first])
+        self.update(saved, status=409)
+
+    def test_google_identity_verification_and_account_separation(self):
+        self.post("account", action="logout")
+        data = {"action": "google", "credential": "example"}
+        with patch.dict(os.environ, {"GOOGLE_CLIENT_ID": ""}):
+            self.post("account", 503, **data)
+        with (
+            patch.dict(os.environ, {"GOOGLE_CLIENT_ID": "test.apps.googleusercontent.com"}),
+            patch("google.oauth2.id_token.verify_oauth2_token") as verify,
+        ):
+            verify.side_effect = ValueError("invalid signature")
+            self.post("account", 401, **data)
+            verify.side_effect = None
+            verify.return_value = {
+                "sub": "123",
+                "given_name": "test_user",
+                "email_verified": False,
+            }
+            self.post("account", 401, **data)
+            verify.return_value["email_verified"] = True
+            self.post("account", **data)
+            self.assertEqual(
+                verify.call_args.kwargs["audience"], os.environ["GOOGLE_CLIENT_ID"]
+            )
+            self.assertEqual(self.state()["name"], "test_user")
+            self.post("journal", target=39)
+            self.post("account", action="logout")
+            self.post("account", action="login", **self.auth)
+            self.assertEqual(self.state()["target"], 10)
+            self.post("account", action="logout")
+            self.post("account", **data)
+            self.assertEqual(self.state()["target"], 39)
+
+    def test_account_isolation(self):
         self.post("journal", question="2025-38", note="remember", bookmark=True)
-        auth = {"name": "test_user", "password": "test-long-password"}
-        self.post("account", action="register", **auth)
+        auth = self.auth
         self.post("account", action="logout")
         self.assertEqual(self.state()["journal"], {})
         self.post("account", 401, action="login", name=auth["name"], password="unexpected")
@@ -194,7 +268,8 @@ class Sessions(unittest.TestCase):
 
     def test_login_limit_persists_after_rejected_requests(self):
         bad = dict(action="login", name="unknown_user", password="test-password")
-        t = api.now()
+        self.post("account", action="logout")
+        t = api.now() + 300000
         with patch.object(api, "now", return_value=t):
             for _ in range(20):
                 self.post("account", 401, **bad)

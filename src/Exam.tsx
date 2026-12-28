@@ -1,3 +1,4 @@
+import { updateAttempt, isTemporary } from "./attempt";
 import { type ReactNode, useState, useEffect, useRef } from "react";
 import {
   ArrowUpRight,
@@ -19,7 +20,6 @@ import {
   names,
   label,
   subjects,
-  api,
   description,
   duration,
 } from "./model";
@@ -219,7 +219,7 @@ export function Exam({
   offset: number;
   map: Record<string, Q>;
   star: (q: Q) => ReactNode;
-  exit: (r?: Report) => Promise<void>;
+  exit: (r?: Report, parked?: Run) => Promise<void>;
   alerts: ReactNode;
 }) {
   const [a, set] = useState(initial),
@@ -251,7 +251,7 @@ export function Exam({
       // Later input supersedes queued keystrokes. Checks and exits always run.
       if (action === "save" && !pause && latest.current !== next) return;
       try {
-        const data = await api<Run | Report>("update", {
+        const data = await updateAttempt({
           token: next.token,
           version: version.current,
           index: next.index,
@@ -261,7 +261,10 @@ export function Exam({
         });
         if ("finished" in data || action === "discard" || pause) {
           closing.current = true;
-          await exit("finished" in data ? data : undefined);
+          await exit(
+            "finished" in data ? data : undefined,
+            pause ? data : undefined,
+          );
           return;
         }
         version.current = data.version;
@@ -329,7 +332,13 @@ export function Exam({
             Study desk
           </button>
           <div className="flex">
-            <small className="hide">{saved ? "Saved" : "Saving…"}</small>
+            <small className="hide">
+              {isTemporary(a)
+                ? "Guest · Temporary"
+                : saved
+                  ? "Saved"
+                  : "Saving…"}
+            </small>
             <button
               className="icon"
               aria-label="Calculator"

@@ -1,3 +1,4 @@
+import { isTemporary } from "./attempt";
 import { useEffect, useState, useRef, type ReactNode } from "react";
 import {
   Calculator,
@@ -129,6 +130,11 @@ export function Library({
               </div>
             </div>
             <div className="actions">
+              {current && (
+                <button className="link" onClick={() => pick(code)}>
+                  Start over
+                </button>
+              )}
               {past.length > 0 && (
                 <button className="link" onClick={() => review(past[0])}>
                   Last report
@@ -675,10 +681,12 @@ export function CBT({
             ? "Unsaved response · Use Save & Next or Mark for Review & Next"
             : saving
               ? "Syncing responses…"
-              : "GateScope · " +
-                (a.paper?.startsWith("2013")
-                  ? "Provisional key"
-                  : "Practice examination")}
+              : isTemporary(a)
+                ? "Guest · Refreshing clears your test"
+                : "GateScope · " +
+                  (a.paper?.startsWith("2013")
+                    ? "Provisional key"
+                    : "Practice examination")}
       </div>
       {calc && <Calc close={() => openCalc(false)} />}
       {popup && (

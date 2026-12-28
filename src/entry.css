@@ -1,0 +1,215 @@
+.entryScreen {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: clamp(16px, 4vw, 60px);
+  background:
+    radial-gradient(ellipse at 10% 20%, var(--tint), transparent 70%), var(--bg);
+}
+.entryCard {
+  width: min(1024px, 100%);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-radius: 26px;
+  background: var(--panel);
+  overflow: hidden;
+  box-shadow:
+    0 24px 75px -28px #0c245745,
+    0 0 0 1px #213a6512;
+}
+.entryArt {
+  background:
+    radial-gradient(ellipse at bottom left, #1c48ae, transparent 75%),
+    linear-gradient(140deg, #0c183b, #182f78);
+  color: white;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 24px;
+  padding: clamp(28px, 4vw, 52px);
+  min-width: 0;
+}
+.entryArt .brand {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  font-size: 25px;
+}
+.entryArt .brand span {
+  color: #afcaff;
+}
+.entryArt .brand b {
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  padding: 3px 7px;
+  border: 1px solid #b9d3ff55;
+  border-radius: 6px;
+  color: #d3e4ff;
+}
+.entryArt h2 {
+  font-size: clamp(33px, 3.65vw, 49px);
+  letter-spacing: -0.055em;
+  line-height: 1.12;
+  margin-top: 12px;
+}
+.entryIntro h2 span {
+  color: #a6f9e2;
+}
+.entryIntro p {
+  color: #cbd9fa;
+  max-width: 350px;
+  margin: 18px 0 0;
+  font-size: 16px;
+}
+.entryArt .wave {
+  position: static;
+  z-index: 0;
+  width: 116%;
+  margin: -7px -8%;
+  height: auto;
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    #000 10%,
+    #000 90%,
+    transparent
+  );
+}
+.entryStats {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  color: #cbd9fa;
+  font-size: 13px;
+}
+.entryStats strong {
+  display: block;
+  font-size: 27px;
+  color: #fff;
+  margin-bottom: 3px;
+}
+.entryPane {
+  padding: clamp(34px, 4.6vw, 64px);
+  align-self: center;
+  min-width: 0;
+}
+.entryPane h1 {
+  font-size: clamp(26px, 2.5vw, 33px);
+}
+.entryPane p {
+  margin: 10px 0 24px;
+}
+.entryPane label {
+  font-weight: 700;
+}
+.entryPane input {
+  height: 47px;
+  font-weight: 500;
+}
+.passField {
+  position: relative;
+  margin-top: 6px;
+}
+.passField input {
+  padding-right: 48px;
+}
+.passField button {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+}
+.entryPane .btn {
+  min-height: 47px;
+  font-size: 15px;
+}
+.entryToggle .link {
+  display: inline-flex;
+}
+.entryToggle,
+.guestInfo {
+  text-align: center;
+  font-size: 14px;
+  margin-top: 15px;
+  color: var(--muted);
+}
+.entryDivider {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  margin: 20px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.entryDivider:before,
+.entryDivider:after {
+  content: "";
+  background: var(--line);
+  height: 1px;
+  flex: 1;
+}
+.entryPane .guestInfo,
+.privacy {
+  font-size: 12px;
+  margin-top: 10px;
+}
+.privacy {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 20px;
+}
+.privacy svg {
+  width: 14px;
+  height: 14px;
+}
+.googleEntry {
+  margin-bottom: 14px;
+  min-height: 42px;
+}
+.entryPane .alert {
+  color: var(--ink);
+  padding: 10px 13px;
+}
+@media (max-width: 760px) {
+  .entryScreen {
+    padding: 0;
+    background: var(--panel);
+    align-items: start;
+  }
+  .entryCard {
+    display: block;
+    box-shadow: none;
+    border-radius: 0;
+  }
+  .entryArt {
+    position: relative;
+    overflow: hidden;
+    padding: 26px max(6vw, (100vw - 400px)/2);
+    gap: 12px;
+  }
+  .entryIntro,
+  .entryStats {
+    display: none;
+  }
+  .entryArt .wave {
+    position: absolute;
+    inset: 0 -4% 0 auto;
+    margin: 0;
+    height: 100%;
+    width: 48%;
+    mask-image: linear-gradient(90deg, transparent, black 70%);
+    opacity: 0.78;
+  }
+  .entryArt .brand {
+    position: relative;
+    z-index: 1;
+  }
+  .entryPane {
+    padding: 32px 6vw;
+    margin: auto;
+    max-width: calc(400px + 12vw);
+  }
+  .entryPane input {
+    font-size: 16px;
+  }
+}

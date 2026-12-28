@@ -1,3 +1,5 @@
+import { SignIn } from "./SignIn";
+import { beginAttempt } from "./attempt";
 import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -155,6 +157,13 @@ function TopicIcon({ i }: { i: number }) {
   );
 }
 const catalogPromise = api<Q[]>("catalog");
+type Selection = Parameters<typeof beginAttempt>[0];
+const selectionFor = (run: Run): Selection => ({
+  title: run.title,
+  ids: run.ids,
+  paper: run.paper,
+  minutes: run.end ? Math.round((run.end - run.started) / 60000) : 0,
+});
 function App() {
   const [s, set] = useState<State>(),
     [page, setPage] = useState<Page>("desk"),
@@ -175,7 +184,10 @@ function App() {
     [chapter, chapterSet] = useState(0),
     [freq, tune] = useState(4),
     [sample, sampleAt] = useState(12),
-    [mode, auth] = useState("register");
+    [replacement, offer] = useState<Selection>(),
+    [checking, check] = useState(true),
+    [clientId, google] = useState<string>();
+  const guest = useRef(false);
   const delta = useRef(0);
   const [reviewFilter, filterReview] = useState<ReviewFilter>("All");
   const [pendingPaper, prepare] = useState("");
@@ -198,45 +210,59 @@ function App() {
     setReport(r);
     go("report");
   }
-  const ready = useRef<Promise<State> | null>(null);
-  const [connecting, connect] = useState(true);
-  async function refresh() {
-    const profile = api<Omit<State, "catalog">>("state?compact=true");
-    const [data, catalog] = await Promise.all([profile, catalogPromise]);
+  async function enterGuest() {
+    guest.current = true;
+    err("");
+    try {
+      set({
+        name: null,
+        active: null,
+        history: [],
+        journal: {},
+        target: 10,
+        expired: false,
+        serverTime: Date.now(),
+        catalog: await catalogPromise,
+      });
+    } catch (e) {
+      err(description(e));
+    }
+  }
+  async function loadProfile() {
+    const data = await api<
+      Omit<State, "catalog"> & { googleClientId?: string }
+    >("state?compact=true");
+    if (guest.current) return;
+    google(data.googleClientId);
+    if (!data.name) return;
     delta.current = data.serverTime - Date.now();
-    const loaded = { ...data, catalog };
-    set(loaded);
-    connect(false);
+    const catalog = await catalogPromise;
+    if (guest.current) return;
+    set({ ...data, catalog });
     if (data.expired) inspect(data.history[0]);
-    return loaded;
   }
   useEffect(() => {
-    const boot = refresh();
-    ready.current = boot;
-    catalogPromise
-      .then((catalog) =>
-        set(
-          (current) =>
-            current ?? {
-              catalog,
-              name: null,
-              active: null,
-              history: [],
-              journal: {},
-              target: 10,
-              expired: false,
-              serverTime: Date.now(),
-            },
-        ),
-      )
-      .catch(() => {});
-    boot.catch((e) => err(description(e)));
+    catalogPromise.catch(() => {});
+    loadProfile()
+      .catch((e) => {
+        if (!guest.current) err(description(e));
+      })
+      .finally(() => check(false));
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) location.reload();
+    };
+    window.addEventListener("pageshow", restore);
+    return () => window.removeEventListener("pageshow", restore);
   }, []);
   async function leaveExam(r?: Report, parked?: Run) {
     if (r) {
       set(
         (prev) =>
-          prev && { ...prev, active: null, history: [r, ...prev.history] },
+          prev && {
+            ...prev,
+            active: null,
+            history: prev.name ? [r, ...prev.history] : [],
+          },
       );
       inspect(r);
     } else {
@@ -246,8 +272,8 @@ function App() {
   }
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
-    localStorage.setItem("mode", dark ? "dark" : "light");
-  }, [dark]);
+    if (s?.name) localStorage.setItem("mode", dark ? "dark" : "light");
+  }, [dark, s?.name]);
   useEffect(() => {
     const listener = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -263,7 +289,6 @@ function App() {
     lock(true);
     err("");
     try {
-      if (connecting) await ready.current;
       await f();
     } catch (e) {
       err(description(e));
@@ -273,11 +298,15 @@ function App() {
   }
   if (!s)
     return (
-      <div className="loading">
-        <img src="/logo.svg" width="50" />
-        {error || "Opening your study desk…"}
-        {error && <button onClick={() => location.reload()}>Reload</button>}
-      </div>
+      <SignIn
+        signedIn={loadProfile}
+        checking={checking}
+        problem={error}
+        clientId={clientId}
+        guest={enterGuest}
+      >
+        <Wave />
+      </SignIn>
     );
   const { catalog, history, journal, active, name } = s;
   const map = Object.fromEntries(catalog.map((q) => [q.id, q])) as Record<
@@ -350,28 +379,32 @@ function App() {
     if (p === "revision" || p === "bank") browse(-1, "", 0, p);
     else go(p);
   }
-  function start(qs: Q[], time = 0, title = "Topic practice", paper?: string) {
-    if (active) {
-      open("resume");
-      return;
-    }
+  function launch(selection: Selection) {
     act(async () => {
-      if (connecting && (await ready.current)?.active) {
-        prepare("");
-        open("resume");
-        return;
-      }
-      const a = await api<Run>("start", {
-        ids: qs.map((q) => q.id),
-        minutes: time,
-        paper,
-        title,
-      });
+      const a = await beginAttempt(selection, !name, active || undefined);
       delta.current = a.started - Date.now();
       set((prev) => prev && { ...prev, active: a });
       prepare("");
       go("session");
     });
+  }
+  function chooseAttempt(selection: Selection) {
+    if (active) {
+      offer(selection);
+      open("resume");
+    } else if (selection.paper) prepare(selection.paper);
+    else launch(selection);
+  }
+  function paperSelection(code: string): Selection {
+    return {
+      title: titleFor(code),
+      paper: code,
+      minutes: 180,
+      ids: catalog.filter((q) => q.paper === code).map((q) => q.id),
+    };
+  }
+  function start(qs: Q[], time = 0, title = "Topic practice") {
+    chooseAttempt({ ids: qs.map((q) => q.id), minutes: time, title });
   }
   function custom() {
     size(Math.min(10, items.length));
@@ -379,6 +412,25 @@ function App() {
     open("custom");
   }
   async function updateBook(data: object) {
+    if (!name) {
+      const { question, ...fields } = data as {
+        question?: string;
+        bookmark?: boolean;
+        note?: string;
+      };
+      if (question)
+        set(
+          (prev) =>
+            prev && {
+              ...prev,
+              journal: {
+                ...prev.journal,
+                [question]: { ...prev.journal[question], ...fields },
+              },
+            },
+        );
+      return;
+    }
     const book = await api<Journal>("journal", data);
     set((prev) => prev && { ...prev, journal: book });
   }
@@ -455,12 +507,11 @@ function App() {
     <button
       className="btn"
       onClick={() => {
-        auth("login");
         open("account");
       }}
     >
       <UserRound />
-      {name || "Sign in"}
+      {name || "Leave guest"}
     </button>
   );
   const alerts = error && (
@@ -479,14 +530,7 @@ function App() {
         busy={busy}
         alerts={alerts}
         back={() => prepare("")}
-        begin={() =>
-          start(
-            catalog.filter((q) => q.paper === pendingPaper),
-            180,
-            titleFor(pendingPaper),
-            pendingPaper,
-          )
-        }
+        begin={() => launch(paperSelection(pendingPaper))}
       />
     );
   if (page === "session" && active?.paper)
@@ -506,11 +550,7 @@ function App() {
         offset={delta.current}
         map={map}
         star={star}
-        exit={async (r) => {
-          if (r) return leaveExam(r);
-          const updated = await refresh();
-          if (!updated.expired) go("desk");
-        }}
+        exit={leaveExam}
         alerts={alerts}
       />
     );
@@ -573,19 +613,13 @@ function App() {
               <ArrowUpRight />
             </a>
           ))}
-          <button
-            className="profile flex"
-            onClick={() => {
-              auth("register");
-              open("account");
-            }}
-          >
+          <button className="profile flex" onClick={() => open("account")}>
             <div className="avatar">
               {name ? name.slice(0, 2).toUpperCase() : <UserRound />}
             </div>
             <span>
               <b>{name || "Guest learner"}</b>
-              <small>{name ? "Account settings" : "Save your progress"}</small>
+              <small>{name ? "Account settings" : "Temporary session"}</small>
             </span>
             <ChevronRight />
           </button>
@@ -618,11 +652,7 @@ function App() {
               >
                 {dark ? <Sun /> : <Moon />}
               </button>
-              {connecting ? (
-                <small role="status">Syncing progress…</small>
-              ) : (
-                authButton
-              )}
+              {authButton}
             </div>
           </div>
         </header>
@@ -635,12 +665,22 @@ function App() {
                 <small>
                   {active.end
                     ? "The timer continues while you browse."
-                    : "Your answers have been saved."}
+                    : name
+                      ? "Your answers have been saved."
+                      : "Guest answers last until you refresh or leave."}
                 </small>
               </div>
-              <button className="btn primary" onClick={() => go("session")}>
-                Resume <ArrowRight />
-              </button>
+              <div className="actions">
+                <button
+                  className="btn"
+                  onClick={() => chooseAttempt(selectionFor(active))}
+                >
+                  <RotateCcw /> Start over
+                </button>
+                <button className="btn primary" onClick={() => go("session")}>
+                  Resume <ArrowRight />
+                </button>
+              </div>
             </div>
           )}
           {page === "desk" && (
@@ -1193,10 +1233,7 @@ function App() {
                         catalog.flatMap((q) => (q.paper ? [q.paper] : [])),
                       ),
                     )}
-                    pick={(code) => {
-                      if (active) open("resume");
-                      else prepare(code);
-                    }}
+                    pick={(code) => chooseAttempt(paperSelection(code))}
                   />
                   <section className="panel">
                     <h3>Custom mock</h3>
@@ -1311,16 +1348,33 @@ function App() {
           )}
           {page === "report" && report && (
             <>
+              {!name && (
+                <p className="banner">
+                  Guest results are temporary. Review your answers before
+                  leaving this page.
+                </p>
+              )}
               {title(
                 report.title,
                 "Session review · " +
                   date(report.finished) +
                   " · " +
                   duration(elapsed),
-                <button className="btn" onClick={() => go("history")}>
-                  <History />
-                  History
-                </button>,
+                <div className="actions">
+                  <button
+                    className="btn"
+                    onClick={() => chooseAttempt(selectionFor(report))}
+                  >
+                    <RotateCcw />
+                    {report.paper ? "Retake paper" : "Retake set"}
+                  </button>
+                  {name && (
+                    <button className="btn" onClick={() => go("history")}>
+                      <History />
+                      History
+                    </button>
+                  )}
+                </div>,
               )}
               <section className="panel row">
                 <div>
@@ -1489,11 +1543,7 @@ function App() {
               <h2>
                 {
                   {
-                    account: name
-                      ? "Your account"
-                      : mode === "login"
-                        ? "Sign in"
-                        : "Create account",
+                    account: name ? "Your account" : "Leave guest mode?",
                     goal: "Daily goal",
                     custom: "Timed set",
                     resume: "Session in progress",
@@ -1509,15 +1559,67 @@ function App() {
               </button>
             </div>
             {alerts}
-            {modal === "resume" && (
+            {modal === "resume" && active && replacement && (
               <>
-                <p>Resume and finish or discard your previous set first.</p>
-                <button
-                  className="btn primary mt"
-                  onClick={() => go("session")}
-                >
-                  Resume
-                </button>
+                <p>
+                  <b>{active.title}</b> has{" "}
+                  {Object.values(active.answers).filter(Boolean).length} of{" "}
+                  {active.ids.length} questions answered.
+                </p>
+                <p>
+                  Starting over clears the unfinished attempt and resets the
+                  timer. Completed reports stay intact.
+                </p>
+                <div className="actions mt">
+                  <button
+                    className="btn primary"
+                    disabled={busy}
+                    onClick={() => go("session")}
+                  >
+                    Resume
+                  </button>
+                  <button
+                    className="btn"
+                    disabled={busy}
+                    onClick={() => {
+                      if (active.paper) {
+                        open("");
+                        prepare(active.paper);
+                      } else launch(selectionFor(active));
+                    }}
+                  >
+                    <RotateCcw />
+                    Start over
+                  </button>
+                </div>
+                {(replacement.title !== active.title ||
+                  replacement.minutes !== selectionFor(active).minutes ||
+                  replacement.ids.join() !== active.ids.join()) && (
+                  <>
+                    <hr />
+                    <p>
+                      Prefer <b>{replacement.title}</b> instead?
+                    </p>
+                    <button
+                      className="link"
+                      disabled={busy}
+                      onClick={() => {
+                        if (replacement.paper) {
+                          open("");
+                          prepare(replacement.paper);
+                        } else launch(replacement);
+                      }}
+                    >
+                      Discard &amp; switch <ArrowRight />
+                    </button>
+                  </>
+                )}
+                {(active.paper || replacement.paper) && (
+                  <small className="mt">
+                    For full papers, the current attempt stays available until
+                    you begin the new exam.
+                  </small>
+                )}
               </>
             )}
             {modal === "goal" && (
@@ -1592,83 +1694,32 @@ function App() {
               </form>
             )}
             {modal === "account" && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  let body = Object.fromEntries(new FormData(e.currentTarget));
-                  act(async () => {
-                    await api("account", {
-                      action: name ? "logout" : mode,
-                      ...body,
-                    });
-                    go("desk");
-                    const data = await refresh();
-                    if (data.expired) inspect(data.history[0]);
-                  });
-                }}
-              >
-                {name ? (
-                  <p>
-                    You are signed in as {name}. Your work will be here when you
-                    return.
-                  </p>
-                ) : (
-                  <>
-                    <p>
-                      {mode === "register"
-                        ? "Keep this guest history with a username and password. Save them securely. This version has no password recovery."
-                        : "Signing in switches to that account. Create an account first to keep any guest work on this device."}
-                    </p>
-                    <label>
-                      Username
-                      <input
-                        name="name"
-                        autoComplete="username"
-                        pattern="[A-Za-z0-9_\-]{3,32}"
-                        placeholder="3–32 letters, numbers, _ or -"
-                        required
-                      />
-                    </label>
-                    <label>
-                      Password
-                      <input
-                        name="password"
-                        type="password"
-                        autoComplete={
-                          mode === "register"
-                            ? "new-password"
-                            : "current-password"
-                        }
-                        required
-                        minLength={8}
-                        maxLength={128}
-                        placeholder="8 or more characters"
-                      />
-                    </label>
-                  </>
-                )}
+              <>
+                <p>
+                  {name
+                    ? "Signed in as " +
+                      name +
+                      ". Your progress will be here when you return."
+                    : "Leaving clears your answers, scores and notes. Sign in before starting a test to save your progress."}
+                </p>
                 <div className="actions mt">
-                  <button className="btn primary" disabled={busy}>
-                    {name
-                      ? "Sign out"
-                      : mode === "register"
-                        ? "Create account"
-                        : "Sign in"}
+                  <button
+                    className="btn primary"
+                    disabled={busy}
+                    onClick={() =>
+                      act(async () => {
+                        if (name) await api("account", { action: "logout" });
+                        location.reload();
+                      })
+                    }
+                  >
+                    {name ? "Sign out" : "Leave and sign in"}
                   </button>
-                  {!name && (
-                    <button
-                      type="button"
-                      className="link"
-                      onClick={() => {
-                        auth(mode === "login" ? "register" : "login");
-                        err("");
-                      }}
-                    >
-                      {mode === "login" ? "Create account" : "Sign in"}
-                    </button>
-                  )}
+                  <button className="btn" onClick={() => open("")}>
+                    Cancel
+                  </button>
                 </div>
-              </form>
+              </>
             )}
           </section>
         </div>

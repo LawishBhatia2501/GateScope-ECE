@@ -10,12 +10,12 @@ Practice GATE Electronics and Communication Engineering questions by topic, take
 
 ## Start studying
 
-The **15-year archive covers GATE EC 2012–2026**. Choose a full paper from any year, filter 325 questions from 2022–2026 by topic or study the 486 archived pages from 2012–2021. You can start as a guest. Create an account to keep your progress across sign-ins.
+The **15-year archive covers GATE EC 2012–2026**. Choose a full paper from any year, filter 325 questions from 2022–2026 by topic or study the 486 archived pages from 2012–2021. Choose **Continue as guest** for temporary practice. Sign in before starting if you want to keep your work.
 
 1. Open **Study guide → Signals & Systems → Sampling theorem**. Change the two frequencies and watch the samples move.
 2. Choose **Topic PYQs** to practice the four sampling questions. Check an answer for immediate feedback, or use **Timed set** to keep the key hidden.
 3. Submit the set, expand a question and write down what you missed. **Revision** brings together missed questions, notes and bookmarks.
-4. Take a full paper in **Mock tests**. The timer keeps running if you close the tab. You can resume from your study desk.
+4. Take a full paper in **Mock tests**. For signed-in learners, the timer keeps running after closing the tab. Choose **Resume** on the study desk to continue.
 
 | Area | Included |
 | --- | --- |
@@ -34,6 +34,7 @@ In **Mock tests**, choose a year group or **10 original mocks**. Select **Start 
 
 - Use **Save & Next** or **Mark for Review & Next** to record an answer. A saved answer counts even when flagged. Direct jumps keep the last saved response and discard unsaved edits.
 - Use the palette to track five question states, switch sections, open the question paper or use the calculator. Numerical questions include a keypad.
+- Choose **Start over** on the study desk to reset an unfinished test. **Discard & switch** lets you move to a different paper. For full papers, you can still go back until you confirm the new exam. **Retake paper** on a result starts a fresh attempt and keeps your previous reports.
 - **Submit** opens a section summary before final confirmation. Results show penalties, accepted answers and subject totals. Recent papers and original forms also suggest topics to revisit.
 - The ten original forms include 650 prompts with solution notes. They draw from shared problem types with different parameters and choices. Each form allocates 15 marks to aptitude, 13 to engineering mathematics and 72 to core EC.
 
@@ -68,7 +69,13 @@ The first run creates a virtual environment, installs dependencies, downloads th
 
 ### Data and privacy
 
-For a local installation, progress lives in `study.sqlite` on the computer running the app. To back it up, stop the server and copy that file. Set `GATE_DB` to use a different path. Guest access relies on a 30-day cookie. Register before clearing browser data or switching accounts. Local accounts and scores are separate from the live demo. There is no automatic sync or password recovery.
+For a local installation, progress lives in `study.sqlite` on the computer running the app. To back it up, stop the server and copy that file. Set `GATE_DB` to use a different path. Local accounts and scores are separate from the live demo. There is no automatic sync or password recovery.
+
+**Guest mode** keeps answers, bookmarks and notes in memory until you refresh or leave. The grading endpoint checks submitted answers without creating a learner, session cookie or history record. Guest work cannot transfer into an account. Old anonymous cookies no longer grant access to saved records.
+
+**GateScope accounts** accept a username or Gmail address and a separate GateScope password. A Gmail address here is an unverified account name. Never enter a Google password. Registered sessions last up to 30 days.
+
+**Google sign-in** is optional. To enable the official Google button, create a Web application client in [Google Auth Platform](https://console.cloud.google.com/auth/clients), add the exact deployment origin (for example `https://gatescope-ece.vercel.app`) to Authorized JavaScript origins, set the public `GOOGLE_CLIENT_ID` environment variable on the server and redeploy. No client secret is needed. The backend verifies the ID token and binds a separate account to its Google subject. It never merges a matching local account automatically.
 
 On the live demo, the FastAPI backend stores account and study data in Neon PostgreSQL. Session cookies use HTTPS and are unavailable to JavaScript. Sign-in and registration share a limit of 20 attempts per five minutes per client address. Use a unique password and avoid sensitive information in study notes.
 

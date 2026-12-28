@@ -95,29 +95,68 @@ def session(conn, owner, req, res):
 
 
 @contextmanager
-def access(req, res=None):
+def access(req, optional=False):
+    token = req.cookies.get("scope")
+    if not token and optional:
+        yield None, None, None
+        return
     with storage.transaction(DB) as conn:
         row = conn.execute(
-            "SELECT * FROM sessions WHERE token=? AND expires>?",
-            (req.cookies.get("scope"), now()),
+            "SELECT owner FROM sessions WHERE token=? AND expires>?", (token, now())
         ).fetchone()
-        if row:
-            uid = row["owner"]
-        else:
-            require(res is not None, "Session expired. Reload the page.", 401)
-            uid = conn.execute(
-                "INSERT INTO learner DEFAULT VALUES RETURNING id"
-            ).fetchone()["id"]
-            session(conn, uid, req, res)
-        user = conn.learner(uid)
+        user = conn.learner(row["owner"]) if row else None
+        # Legacy anonymous sessions never grant access to persistent endpoints.
+        if not user or not user["name"]:
+            require(optional, "Sign in to save progress.", 401)
+            yield conn, None, None
+            return
         active = json.loads(user["active"]) if user["active"] else None
         yield conn, user, active
 
 
 class Login(BaseModel):
-    action: Literal["login", "register", "logout"]
-    name: str = Field(default="", max_length=32)
+    action: Literal["login", "register", "google", "logout"]
+    name: str = Field(default="", max_length=70)
     password: str = Field(default="", max_length=128)
+    credential: str = Field(default="", max_length=8192)
+
+
+def google_identity(credential):
+    client_id = os.getenv("GOOGLE_CLIENT_ID")
+    require(client_id, "Google sign-in is not configured.", 503)
+    require(credential, "Missing Google credential.")
+    from google.auth.exceptions import GoogleAuthError, TransportError
+    from google.auth.transport.requests import Request as GoogleRequest
+    from google.oauth2.id_token import verify_oauth2_token
+
+    try:
+        claims = verify_oauth2_token(credential, GoogleRequest(), audience=client_id)
+    except TransportError:
+        raise HTTPException(503, "Google verification unavailable. Try again.") from None
+    except (ValueError, GoogleAuthError):
+        raise HTTPException(401, "Google sign-in failed. Please try again.") from None
+    require(
+        claims.get("email_verified") is True and claims.get("sub"),
+        "Use a verified Google account.",
+        401,
+    )
+    return claims["sub"], (claims.get("given_name") or "Google learner")[:32]
+
+
+def google_owner(c, subject, display):
+    # Link only by the Google subject. A local username never proves email ownership.
+    if c.pg:
+        c.execute("SELECT pg_advisory_xact_lock(18, hashtext(?))", (subject,))
+    row = c.execute(
+        "SELECT owner FROM google_accounts WHERE subject=?", (subject,)
+    ).fetchone()
+    if row:
+        return row["owner"]
+    owner = c.execute(
+        "INSERT INTO learner(name) VALUES (?) RETURNING id", ("google:" + subject,)
+    ).fetchone()["id"]
+    c.execute("INSERT INTO google_accounts VALUES (?,?,?)", (subject, owner, display))
+    return owner
 
 
 @app.post("/api/account")
@@ -138,16 +177,28 @@ def account(body: Login, request: Request, response: Response):
             "Too many sign-in attempts. Try again in five minutes.",
             429,
         )
-    with access(request) as (c, u, _a):
+    identity = google_identity(body.credential) if body.action == "google" else None
+    with storage.transaction(DB) as c:
+        token = request.cookies.get("scope")
         if body.action == "logout":
-            c.execute("DELETE FROM sessions WHERE token=?", (request.cookies.get("scope"),))
+            c.execute("DELETE FROM sessions WHERE token=?", (token,))
             response.delete_cookie("scope")
             return {"ok": True}
-        require(u["name"] is None, "Sign out first.")
-
+        if token:
+            signed_in = c.execute(
+                "SELECT 1 FROM sessions s JOIN learner l ON l.id=s.owner WHERE s.token=? AND s.expires>? AND l.name IS NOT NULL",
+                (token, now()),
+            ).fetchone()
+            require(not signed_in, "Sign out first.")
+        if identity:
+            session(c, google_owner(c, *identity), request, response)
+            return {"ok": True}
         require(
-            re.fullmatch(r"[a-zA-Z0-9_-]{3,32}", body.name),
-            "Use 3–32 letters, digits, underscores or hyphens.",
+            re.fullmatch(r"[a-zA-Z0-9_-]{3,32}", body.name)
+            or re.fullmatch(
+                r"[a-zA-Z0-9][a-zA-Z0-9.]{1,58}[a-zA-Z0-9]@gmail[.]com", body.name, re.I
+            ),
+            "Use a Gmail address or a 3–32 character username.",
         )
         require(len(body.password) >= 8, "Use at least 8 characters for your password.")
         if c.pg and body.action == "register":
@@ -158,11 +209,10 @@ def account(body: Login, request: Request, response: Response):
         ).fetchone()
         if body.action == "register":
             require(not other, "That username is taken.", 409)
-            c.execute(
-                "UPDATE learner SET name=?,password=? WHERE id=?",
-                (body.name, hasher.hash(body.password), u["id"]),
-            )
-            owner = u["id"]
+            owner = c.execute(
+                "INSERT INTO learner(name,password) VALUES (?,?) RETURNING id",
+                (body.name, hasher.hash(body.password)),
+            ).fetchone()["id"]
         else:
             require(other is not None, "Invalid username or password.", 401)
             try:
@@ -205,7 +255,28 @@ def submit(c, u, a):
 
 @app.get("/api/state")
 def state(request: Request, response: Response, compact: bool = False):
-    with access(request, response) as (c, u, a):
+    with access(request, optional=True) as (c, u, a):
+        if not u:
+            if request.cookies.get("scope"):
+                response.delete_cookie("scope")
+            return {
+                "name": None,
+                "journal": {},
+                "target": 10,
+                "active": None,
+                "history": [],
+                **({} if compact else {"catalog": CATALOG}),
+                "serverTime": now(),
+                "expired": False,
+                "googleClientId": os.getenv("GOOGLE_CLIENT_ID") or None,
+            }
+        name = u["name"]
+        if name.startswith("google:"):
+            name = c.execute(
+                "SELECT display_name FROM google_accounts WHERE owner=?", (u["id"],)
+            ).fetchone()["display_name"]
+        else:
+            name = name.split("@")[0]
         expired = bool(a and a["end"] and a["end"] <= now())
         if expired:
             submit(c, u, a)
@@ -217,7 +288,7 @@ def state(request: Request, response: Response, compact: bool = False):
             )
         ]
         return {
-            "name": u["name"],
+            "name": name,
             "journal": json.loads(u["journal"]),
             "target": u["target"],
             "active": a,
@@ -257,7 +328,36 @@ def journal(data: Journal, request: Request):
         return book
 
 
+class GuestAnswers(BaseModel):
+    ids: list[str] = Field(min_length=1, max_length=65)
+    answers: dict[str, str] = Field(max_length=65)
+
+
+@app.post("/api/guest/grade")
+def guest_grade(body: GuestAnswers):
+    # Stateless grading only. Guests never open a database connection.
+    ids = set(body.ids)
+    require(
+        len(ids) == len(body.ids)
+        and ids <= QUESTIONS.keys()
+        and body.answers.keys() <= ids,
+        "Invalid questions",
+    )
+    require(
+        all(len(v) <= 40 and valid(QUESTIONS[i], v) for i, v in body.answers.items()),
+        "Enter a valid number or option.",
+    )
+    result = complete({"ids": body.ids, "answers": body.answers, "end": 0}, now())
+    return {k: result[k] for k in ("revealed", "score", "maximum")}
+
+
+class Replacement(BaseModel):
+    token: str
+    version: int
+
+
 class Start(BaseModel):
+    replace: Replacement | None = None
     ids: list[str] = Field(min_length=1, max_length=65)
     minutes: int = Field(ge=0, le=180)
     paper: str | None = None
@@ -267,7 +367,16 @@ class Start(BaseModel):
 @app.post("/api/start")
 def start(body: Start, request: Request):
     with access(request) as (c, u, a):
-        require(not a, "You already have a session. Reload to resume.", 409)
+        if body.replace:
+            require(
+                a
+                and a["token"] == body.replace.token
+                and a["version"] == body.replace.version,
+                "That attempt changed. Reload before starting over.",
+                409,
+            )
+        else:
+            require(not a, "You already have a session. Reload to resume.", 409)
         require(
             len(set(body.ids)) == len(body.ids) and all(i in QUESTIONS for i in body.ids),
             "Invalid set",
@@ -280,6 +389,8 @@ def start(body: Start, request: Request):
                 "Invalid full paper",
             )
         t = now()
+        if a and a["end"] and a["end"] <= t:
+            submit(c, u, a)
         a = {
             "token": secrets.token_hex(12),
             "paper": body.paper,

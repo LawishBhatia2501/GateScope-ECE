@@ -135,6 +135,7 @@ export async function api<T>(
       ? {
           signal: AbortSignal.timeout(timeout),
           method: "POST",
+          credentials: route.startsWith("guest/") ? "omit" : "same-origin",
           headers: { "Content-Type": "application/json", "X-GateScope": "1" },
           body: JSON.stringify(data),
         }

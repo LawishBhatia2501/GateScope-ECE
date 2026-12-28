@@ -1,5 +1,6 @@
+import { isTemporary, updateAttempt } from "./attempt";
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError, description, type Report, type Run } from "./model";
+import { ApiError, description, type Report, type Run } from "./model";
 
 type Step = { index: number; at: number };
 type Write = Pick<Run, "index" | "answers" | "flags"> & {
@@ -11,6 +12,7 @@ type Closing = "submit" | "discard" | "park";
 
 function restore(initial: Run, key: string) {
   let queue: Queue = { version: initial.version };
+  if (isTemporary(initial)) return { queue, run: initial };
   try {
     const stored = JSON.parse(
       sessionStorage.getItem(key) || "null",
@@ -49,6 +51,7 @@ export function useExamSync(
   offset: number,
   exit: (report?: Report, parked?: Run) => Promise<void>,
 ) {
+  const guest = isTemporary(initial);
   const key = "gatescope:sync:" + initial.token;
   const [start] = useState(() => restore(initial, key));
   const [a, set] = useState(start.run);
@@ -66,6 +69,7 @@ export function useExamSync(
   const timer = useRef<number | undefined>(undefined);
   const retries = useRef(0);
   function persist() {
+    if (guest) return;
     try {
       if (!queue.sent && !queue.pending) sessionStorage.removeItem(key);
       else sessionStorage.setItem(key, JSON.stringify(queue));
@@ -90,8 +94,7 @@ export function useExamSync(
         const write = queue.sent;
         const action = write || closing === "park" ? "save" : closing;
         const { index, answers, flags } = write || latest.current;
-        const reply = await api<Run | Report>(
-          "update",
+        const reply = await updateAttempt(
           {
             token: initial.token,
             version: queue.version,

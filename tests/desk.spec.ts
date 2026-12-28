@@ -15,9 +15,19 @@ async function submit(p: Page) {
   await button(p, "Confirm").click();
   await expect(p.locator(".big")).toBeVisible();
 }
-test.beforeEach(async ({ page: p }) => {
+test.beforeEach(async ({ page: p }, testInfo) => {
+  if (testInfo.title.startsWith("Entry")) return;
+  const result = await p.request.post("/api/account", {
+    headers: { "X-GateScope": "1" },
+    data: {
+      action: "register",
+      name: "gate_" + Date.now(),
+      password: "test-password",
+    },
+  });
+  expect(result.ok()).toBeTruthy();
   await p.goto("/");
-  await expect(p.locator("h1")).toHaveText("Your study desk");
+  await expect(p.locator("h1")).toContainText("Welcome, gate_");
   await p.evaluate(() => document.fonts.ready);
 });
 test("topic practice, server save, reload and revision", async ({
@@ -106,7 +116,7 @@ test("complete paper, navigation, calculator and discard", async ({
   await button(p, "Exam options").click();
   await button(p, "Discard session").click();
   await button(p, "Confirm discard").click();
-  await expect(p.locator("h1")).toHaveText("Your study desk");
+  await expect(p.locator("h1")).toContainText("Welcome, gate_");
   await expect(button(p, "Resume")).toHaveCount(0);
 });
 test("mobile study guide and practice fit the screen", async ({ page: p }) => {
@@ -126,22 +136,104 @@ test("mobile study guide and practice fit the screen", async ({ page: p }) => {
   await fits(p);
   await expect(p.locator(".big")).toHaveText("1.67 / 7 marks");
 });
-test("register from guest, sign out and sign in", async ({ page: p }) => {
-  const user = "gate_" + Date.now();
+test("Entry requires a choice and supports Gmail as a local account name", async ({
+  page: p,
+}) => {
+  await p.goto("/");
+  await expect(p.locator("h1")).toHaveText("Sign in to GateScope");
+  await p.setViewportSize({ width: 375, height: 800 });
+  await fits(p);
+  const name = "gate" + Date.now();
   async function login(action: string) {
-    const modal = p.getByRole("dialog");
-    await modal.getByLabel("Username").fill(user);
-    await modal.getByLabel("Password").fill("test-password");
-    await modal.getByRole("button", { name: action }).click();
-    await expect(p.locator("h1")).toHaveText("Welcome, " + user);
+    await p.getByLabel("Gmail address or username").fill(name + "@gmail.com");
+    await p.getByLabel("GateScope password").fill("test-password");
+    await button(p, action).click();
+    await expect(p.locator("h1")).toHaveText("Welcome, " + name);
   }
-  await button(p, "Sign in").click();
   await button(p, "Create account").click();
   await login("Create account");
-  await button(p, user).first().click();
+  await button(p, "Start mini mock").click();
+  await button(p, "Study desk").click();
+  await button(p, name).first().click();
   await button(p, "Sign out").click();
-  await button(p, "Sign in").click();
+  await expect(button(p, "Continue as guest")).toBeVisible();
   await login("Sign in");
+  await expect(button(p, "Resume")).toBeVisible();
+});
+
+test("Entry guest answers never persist and can be graded and retaken", async ({
+  page: p,
+}) => {
+  const posts: string[] = [];
+  p.on("request", (req) => {
+    if (req.method() === "POST") posts.push(new URL(req.url()).pathname);
+  });
+  await p.goto("/");
+  await button(p, "Continue as guest").click();
+  await button(p, "Mock tests").click();
+  await button(p, "10 original mocks").click();
+  await begin(p);
+  await p.getByLabel(/A. is$/).check();
+  await button(p, "Save & Next").click();
+  await button(p, "Exam options").click();
+  await button(p, "Study desk").click();
+  await button(p, "Resume").click();
+  await expect(button(p, "Question 1, Answered")).toBeVisible();
+  await button(p, "Submit").click();
+  await button(p, "Confirm submission").click();
+  await expect(p.locator(".big")).toHaveText("1 / 100 marks");
+  await button(p, "Retake paper").click();
+  await expect(p.locator("h1")).toHaveText("Instructions");
+  expect(posts).toEqual(["/api/guest/grade"]);
+  expect(
+    await p.evaluate(() => [localStorage.length, sessionStorage.length]),
+  ).toEqual([0, 0]);
+  expect(await p.context().cookies()).toEqual([]);
+  await p.reload();
+  await button(p, "Continue as guest").click();
+  await expect(p.locator("h1")).toHaveText("Your study desk");
+  await expect(button(p, "Resume")).toHaveCount(0);
+  await button(p, "Leave guest").click();
+  await button(p, "Leave and sign in").click();
+  await expect(button(p, "Continue as guest")).toBeVisible();
+});
+
+test("unfinished tests restart cleanly and can switch to a different paper", async ({
+  page: p,
+}) => {
+  await button(p, "Mock tests").click();
+  await button(p, "10 original mocks").click();
+  await begin(p);
+  await p.getByLabel(/A. is$/).check();
+  await button(p, "Mark for Review & Next").click();
+  await button(p, "Exam options").click();
+  await button(p, "Study desk").click();
+  const state = async () =>
+    (await (await p.request.get("/api/state?compact=true")).json()).active;
+  const old = await state();
+  const dialog = p.getByRole("dialog");
+  await button(p, "Start over").click();
+  await dialog.getByText("Start over", { exact: true }).click();
+  expect(await state()).toEqual(old);
+  const confirm = async () => {
+    await button(p, "Next").click();
+    await p.getByRole("checkbox").check();
+    await button(p, "I am ready to begin").click();
+    await expect(p.getByText("Question No. 1")).toBeVisible();
+  };
+  await confirm();
+  const fresh = await state();
+  expect(fresh.token).not.toBe(old.token);
+  expect(fresh.answers).toEqual({});
+  expect(fresh.flags).toEqual([]);
+  expect(fresh.end).toBeGreaterThan(old.end);
+  await button(p, "Exam options").click();
+  await button(p, "Study desk").click();
+  await button(p, "Mock tests").click();
+  await button(p, "Start paper").first().click();
+  await dialog.getByText("Discard & switch").click();
+  await confirm();
+  expect((await state()).paper).toBe("mock-02");
 });
 
 test("filters, custom timed test and score history", async ({ page: p }) => {
@@ -333,7 +425,7 @@ test("2015 questions decode in a web browser without the printed key", async ({
   }
 });
 
-test("the desk and study guide open while personal progress is loading", async ({
+test("Entry stays private during slow account lookup and supports immediate guest access", async ({
   page: p,
 }) => {
   let release!: () => void;
@@ -342,17 +434,17 @@ test("the desk and study guide open while personal progress is loading", async (
     await gate;
     await route.continue();
   });
-  await p.reload({ waitUntil: "domcontentloaded" });
+  await p.goto("/", { waitUntil: "domcontentloaded" });
   try {
-    await expect(p.getByText("Syncing progress…")).toBeVisible();
+    await expect(button(p, "Continue as guest")).toBeVisible();
+    await expect(button(p, "Study topic")).toHaveCount(0);
+    await button(p, "Continue as guest").click();
     await button(p, "Study topic").click();
     await expect(p.getByText(/Worked example/).first()).toBeVisible();
   } finally {
     release();
   }
-  await expect(button(p, "Sign in").first()).toBeVisible();
 });
-
 test("a blocked save never blocks navigation or drops later answers", async ({
   page: p,
 }) => {
