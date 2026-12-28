@@ -482,6 +482,25 @@ function App() {
         .map((q) => q.topic),
     ),
   ).sort();
+  // Archived EC questions and some original mock topics have no guide chapter.
+  function conceptLink(q: Q, className = "link") {
+    const index =
+      guide[q.subject]?.findIndex((entry) => entry[4].includes(q.topic)) ?? -1;
+    if (index < 0) return null;
+    return (
+      <button
+        className={className}
+        onClick={() => {
+          choose(q.subject);
+          chapterSet(index);
+          go("lab");
+        }}
+      >
+        <BookOpen /> Review concept
+      </button>
+    );
+  }
+  const topicLink = topic && items.length > 0 ? conceptLink(items[0]) : null;
   const focus = subject < 0 || !guide[subject] ? 0 : subject;
   const activeChapter =
     guide[focus][Math.min(chapter, guide[focus].length - 1)];
@@ -997,22 +1016,10 @@ function App() {
                   </button>
                 </div>
               </div>
-              {topic && items.length > 0 && (
+              {topicLink && (
                 <div className="row banner">
                   <b>{topic}</b>
-                  <button
-                    className="link"
-                    onClick={() => {
-                      const i = items[0].subject;
-                      choose(i);
-                      chapterSet(
-                        guide[i].findIndex((c) => c[4].includes(topic)),
-                      );
-                      go("lab");
-                    }}
-                  >
-                    Review concept <BookOpen />
-                  </button>
+                  {topicLink}
                 </div>
               )}
               <div className="list">
@@ -1301,7 +1308,7 @@ function App() {
                   <p>
                     {accuracy} across {attempted.length} graded attempts
                   </p>
-                  {subjects.map((subject, i) => {
+                  {[...subjects, "Earlier EC papers"].map((subject, i) => {
                     const records = history
                       .flatMap((r) =>
                         r.ids
@@ -1310,6 +1317,8 @@ function App() {
                       )
                       .filter((v) => ["correct", "wrong"].includes(v.result));
                     const n = records.length;
+                    const earlier = i === subjects.length;
+                    if (earlier && !n) return null;
                     const pct = n
                       ? Math.round(
                           (records.filter((v) => v.result === "correct")
@@ -1321,7 +1330,12 @@ function App() {
                     return (
                       <div className="mt" key={subject}>
                         <div className="row">
-                          <button className="link" onClick={() => browse(i)}>
+                          <button
+                            className="link"
+                            onClick={() =>
+                              earlier ? go("archive") : browse(i)
+                            }
+                          >
                             {subject}
                           </button>
                           <small>
@@ -1467,25 +1481,7 @@ function App() {
                         ))}
                       <b>Your answer · {report.answers[id] || "Blank"}</b>
                       <Feedback q={q} v={v} />
-                      {guide[q.subject]?.some((c) =>
-                        c[4].includes(q.topic),
-                      ) && (
-                        <button
-                          className="link mt"
-                          onClick={() => {
-                            choose(q.subject);
-                            chapterSet(
-                              guide[q.subject].findIndex((c) =>
-                                c[4].includes(q.topic),
-                              ),
-                            );
-                            go("lab");
-                          }}
-                        >
-                          <BookOpen />
-                          Review concept
-                        </button>
-                      )}
+                      {conceptLink(q, "link mt")}
                       <form
                         className="mt"
                         onSubmit={(e) => {

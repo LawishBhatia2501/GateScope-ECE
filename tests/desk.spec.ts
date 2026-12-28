@@ -534,3 +534,33 @@ test("save and submit includes the last edited response", async ({
   await button(p, "Save and submit").click();
   await expect(p.locator(".big")).toHaveText("1 / 100 marks");
 });
+
+test("earlier EC results count towards accuracy and revision only links existing chapters", async ({
+  page: p,
+}) => {
+  const errors: string[] = [];
+  p.on("pageerror", (error) => errors.push(error.message));
+  await button(p, "Mock tests").click();
+  await button(p, "2012–2021").click();
+  await begin(p);
+  await button(p, "EC Electronics and Communication Engineering").click();
+  await p.locator(".examOptions input").first().check();
+  await button(p, "Submit").click();
+  await button(p, "Save and submit").click();
+  await expect(p.locator(".big")).toBeVisible();
+  await button(p, "Performance").click();
+  const earlier = button(p, "Earlier EC papers");
+  await expect(earlier.locator("..")).toContainText("100% · 1 tried");
+  await earlier.click();
+  await expect(p.locator(".yearCard")).toHaveCount(15);
+  await p.getByRole("button", { name: /^Revision \d+/ }).click();
+  const topic = p.getByLabel("Topic", { exact: true });
+  for (const name of ["General Aptitude", "EC paper"]) {
+    await topic.selectOption(name);
+    await expect(button(p, "Review concept")).toHaveCount(0);
+    await expect(p.locator(".entry").first()).toBeVisible();
+  }
+  await p.locator(".entry button").first().click();
+  await expect(p.locator(".sheet img")).toBeVisible();
+  expect(errors).toEqual([]);
+});
