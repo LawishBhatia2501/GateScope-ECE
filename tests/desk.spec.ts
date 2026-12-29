@@ -50,8 +50,27 @@ test("topic practice, server save, reload and revision", async ({
   await button(p, "Bookmark question").click();
   await expect(button(p, "Remove bookmark")).toBeVisible();
   await button(p, "Mark for review").click();
-  await button(p, "D").click();
-  await button(p, "Check answer").click();
+  // Check while the answer autosave is in flight. Its acknowledgement must
+  // not hide the feedback from the queued check.
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  await p.route("**/api/update", async (route) => {
+    const { action, answers } = route.request().postDataJSON();
+    if (action === "save" && Object.values(answers).includes("D")) await gate;
+    await route.continue();
+  });
+  try {
+    const saving = p.waitForRequest(
+      (r) =>
+        r.url().endsWith("/api/update") &&
+        Object.values(r.postDataJSON().answers).includes("D"),
+    );
+    await button(p, "D").click();
+    await saving;
+    await button(p, "Check answer").click();
+  } finally {
+    release();
+  }
   await expect(p.getByText("Accepted answer · D")).toBeVisible();
   await button(p, "Study desk").click();
   await expect(button(p, "Resume")).toBeVisible();

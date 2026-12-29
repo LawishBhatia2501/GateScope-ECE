@@ -234,6 +234,7 @@ export function Exam({
   const latest = useRef(initial),
     version = useRef(initial.version),
     pending = useRef(Promise.resolve()),
+    sequence = useRef(0),
     closing = useRef(false);
   const q = map[a.ids[a.index]],
     v = a.revealed[q.id],
@@ -245,11 +246,14 @@ export function Exam({
   function send(next: Run, action = "save", pause = false) {
     if (closing.current) return;
     if (action !== "save" || pause) lock(true);
+    // A save and a check can share one draft. Only the newest request
+    // should replace the displayed draft, but every write advances version.
+    const request = ++sequence.current;
     status(false);
     const update = async () => {
       if (closing.current) return;
       // Later input supersedes queued keystrokes. Checks and exits always run.
-      if (action === "save" && !pause && latest.current !== next) return;
+      if (action === "save" && !pause && request !== sequence.current) return;
       try {
         const data = await updateAttempt({
           token: next.token,
@@ -268,7 +272,7 @@ export function Exam({
           return;
         }
         version.current = data.version;
-        if (latest.current === next) {
+        if (request === sequence.current) {
           latest.current = data;
           set(data);
           status(true);
@@ -326,7 +330,7 @@ export function Exam({
           <button
             className="plain"
             disabled={busy}
-            onClick={() => send(a, "save", true)}
+            onClick={() => send(latest.current, "save", true)}
           >
             <ChevronLeft />
             Study desk
@@ -465,7 +469,7 @@ export function Exam({
                   <button
                     className="btn primary"
                     disabled={!value || busy}
-                    onClick={() => send(a, "check")}
+                    onClick={() => send(latest.current, "check")}
                   >
                     Check answer
                   </button>
@@ -556,7 +560,7 @@ export function Exam({
               <button
                 className="btn primary"
                 onClick={() => {
-                  send(a, dialog);
+                  send(latest.current, dialog);
                   ask("");
                 }}
               >
