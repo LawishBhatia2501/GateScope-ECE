@@ -1,132 +1,24 @@
-import { useState, useRef, useEffect, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   ArrowRight,
   Eye,
   EyeOff,
   UserRound,
   LockKeyhole,
-  Mail,
   ShieldCheck,
 } from "lucide-react";
 import { api, description } from "./model";
 import "./entry.css";
 
-type GoogleIdentity = {
-  initialize: (options: {
-    client_id: string;
-    callback: (response: { credential: string }) => void;
-  }) => void;
-  renderButton: (parent: HTMLElement, options: object) => void;
-};
-
-function GoogleButton({
-  id,
-  login,
-}: {
-  id: string;
-  login: (credential: string) => void;
-}) {
-  const node = useRef<HTMLDivElement>(null);
-  const callback = useRef(login);
-  callback.current = login;
-  const [failed, fail] = useState(false);
-  const [attempt, retry] = useState(0);
-  useEffect(() => {
-    const host = node.current;
-    if (!host) return;
-    let active = true;
-    let observer: ResizeObserver | undefined;
-    const unavailable = () => {
-      if (!active) return;
-      active = false;
-      observer?.disconnect();
-      host.replaceChildren();
-      fail(true);
-    };
-    const timer = window.setTimeout(unavailable, 10000);
-    const script = document.createElement("script");
-    script.src = "https://accounts.google.com/gsi/client";
-    script.async = true;
-    script.referrerPolicy = "strict-origin-when-cross-origin";
-    script.onload = () => {
-      if (!active) return;
-      clearTimeout(timer);
-      const client = (
-        window as Window & { google?: { accounts: { id: GoogleIdentity } } }
-      ).google?.accounts?.id;
-      if (!client) return unavailable();
-      try {
-        client.initialize({
-          client_id: id,
-          callback: ({ credential }) => {
-            if (active && credential) callback.current(credential);
-          },
-        });
-        // Google renders a fixed-width iframe. Resize it after a window change.
-        let lastWidth = 0;
-        observer = new ResizeObserver(() => {
-          const width = Math.min(host.clientWidth, 400);
-          if (!active || !width || width === lastWidth) return;
-          lastWidth = width;
-          host.replaceChildren();
-          try {
-            client.renderButton(host, {
-              size: "large",
-              theme: "outline",
-              text: "continue_with",
-              width,
-            });
-          } catch {
-            unavailable();
-          }
-        });
-        observer.observe(host);
-      } catch {
-        unavailable();
-      }
-    };
-    script.onerror = unavailable;
-    document.head.append(script);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-      observer?.disconnect();
-      host.replaceChildren();
-      script.remove();
-    };
-  }, [id, attempt]);
-  return (
-    <div className="googleEntry">
-      <div ref={node} hidden={failed} />
-      {failed && (
-        <small role="status">
-          Google sign-in is unavailable.{" "}
-          <button
-            className="link"
-            type="button"
-            onClick={() => {
-              fail(false);
-              retry((n) => n + 1);
-            }}
-          >
-            Retry
-          </button>
-        </small>
-      )}
-    </div>
-  );
-}
 export function SignIn({
   signedIn,
   children,
-  clientId,
   guest,
   checking,
   problem,
 }: {
   signedIn: () => Promise<void>;
   children: ReactNode;
-  clientId?: string;
   guest: () => void;
   checking: boolean;
   problem: string;
@@ -187,15 +79,9 @@ export function SignIn({
           <h1>{signup ? "Create an account" : "Sign in to GateScope"}</h1>
           <p>
             {signup
-              ? "Keep your progress across devices."
+              ? "Save your progress without an email address."
               : "Save scores, notes and unfinished tests."}
           </p>
-          {clientId && (
-            <GoogleButton
-              id={clientId}
-              login={(credential) => submit({ action: "google", credential })}
-            />
-          )}
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -207,18 +93,31 @@ export function SignIn({
               });
             }}
           >
-            <label htmlFor="accountName">Gmail address or username</label>
+            <label htmlFor="accountName">
+              {signup ? "Choose a username" : "Username or email"}
+            </label>
             <div className="entryField">
-              <Mail aria-hidden="true" />
+              <UserRound aria-hidden="true" />
               <input
                 id="accountName"
                 name="name"
                 autoCapitalize="none"
                 autoComplete="username"
                 spellCheck={false}
-                placeholder="you@gmail.com"
+                placeholder={
+                  signup
+                    ? "3–32 letters, numbers, _ or -"
+                    : "Enter your username or email"
+                }
                 required
-                maxLength={70}
+                minLength={3}
+                maxLength={signup ? 32 : 70}
+                pattern={signup ? "[A-Za-z0-9_\\-]{3,32}" : undefined}
+                title={
+                  signup
+                    ? "Use 3–32 letters, numbers, underscores or hyphens."
+                    : undefined
+                }
               />
             </div>
             <label htmlFor="pass">GateScope password</label>
@@ -246,8 +145,10 @@ export function SignIn({
               </button>
             </div>
             <small className="privacy">
-              <ShieldCheck aria-hidden="true" /> Never enter your Google
-              password here.
+              <ShieldCheck aria-hidden="true" />{" "}
+              {signup
+                ? "Keep your password safe. There’s no reset option."
+                : "Use the password you created for GateScope."}
             </small>
             {(error || problem) && (
               <div className="alert" role="alert">

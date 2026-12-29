@@ -136,16 +136,20 @@ test("mobile study guide and practice fit the screen", async ({ page: p }) => {
   await fits(p);
   await expect(p.locator(".big")).toHaveText("1.67 / 7 marks");
 });
-test("Entry requires a choice and supports Gmail as a local account name", async ({
+test("Entry registers without email and restores a mock on sign-in", async ({
   page: p,
 }) => {
   await p.goto("/");
   await expect(p.locator("h1")).toHaveText("Sign in to GateScope");
   await p.setViewportSize({ width: 375, height: 800 });
   await fits(p);
-  const name = "gate" + Date.now();
+  const name = "gate-ece_" + Date.now();
   async function login(action: string) {
-    await p.getByLabel("Gmail address or username").fill(name + "@gmail.com");
+    await p
+      .getByLabel(
+        action === "Create account" ? "Choose a username" : "Username or email",
+      )
+      .fill(name);
     await p.getByLabel("GateScope password").fill("test-password");
     await button(p, action).click();
     await expect(p.locator("h1")).toHaveText("Welcome, " + name);
@@ -610,90 +614,11 @@ test("Entry fits laptop windows and phones during sign-in, registration and erro
   await button(p, "Create account").click();
   await checkWindows();
   await button(p, "Sign in").click();
-  await p.getByLabel("Gmail address or username").fill("learner");
+  await p.getByLabel("Username or email").fill("learner");
   await p.getByLabel("GateScope password").fill("test-password");
   await button(p, "Sign in").click();
   await expect(p.getByRole("alert")).toContainText(
     "Invalid username or password.",
   );
   await checkWindows();
-});
-
-test("Entry retries Google loading, resizes the provider button and submits the credential", async ({
-  page: p,
-}) => {
-  const clientId = "123-example.apps.googleusercontent.com";
-  let signedIn = false;
-  await p.route("**/api/state?compact=true", async (route) => {
-    const profile = await route.fetch();
-    await route.fulfill({
-      json: {
-        ...(await profile.json()),
-        googleClientId: clientId,
-        name: signedIn ? "Test learner" : null,
-      },
-    });
-  });
-  let blocked = true;
-  await p.route("https://accounts.google.com/gsi/client", async (route) => {
-    if (blocked) return route.abort();
-    // Simulate only the provider in Chromium. Server token checks run separately.
-    await route.fulfill({
-      contentType: "application/javascript",
-      body: `
-      window.google={accounts:{id:{
-        initialize(options){this.options=options},
-        renderButton(parent,{width}){
-          const button=document.createElement("button");
-          button.dataset.client=this.options.client_id;
-          button.textContent="Continue with Google";
-          button.style.cssText="height:40px;width:"+width+"px";
-          button.onclick=()=>this.options.callback({credential:"test-id-token"});
-          parent.append(button);
-        }
-      }}};
-    `,
-    });
-  });
-  await p.route("**/api/account", async (route) => {
-    expect(route.request().postDataJSON()).toEqual({
-      action: "google",
-      credential: "test-id-token",
-    });
-    expect(route.request().headers()["x-gatescope"]).toBe("1");
-    signedIn = true;
-    await route.fulfill({ json: { ok: true } });
-  });
-  await p.goto("/");
-  await expect(button(p, "Continue as guest")).toBeEnabled();
-  await expect(button(p, "Sign in")).toBeEnabled();
-  await expect(button(p, "Retry")).toBeVisible();
-  blocked = false;
-  await button(p, "Retry").click();
-  const google = button(p, "Continue with Google");
-  await expect(google).toHaveAttribute("data-client", clientId);
-  await p.evaluate(() => document.fonts.ready);
-  for (const [width, height] of [
-    [1366, 640],
-    [1280, 560],
-    [1024, 480],
-    [375, 667],
-  ]) {
-    await p.setViewportSize({ width, height });
-    await expect
-      .poll(() =>
-        google.evaluate(
-          (el) => el.clientWidth === el.parentElement!.clientWidth,
-        ),
-      )
-      .toBe(true);
-    await expect(button(p, "Continue as guest")).toBeInViewport({ ratio: 1 });
-    expect(
-      await p.evaluate(
-        () => document.documentElement.scrollHeight - innerHeight,
-      ),
-    ).toBe(0);
-  }
-  await google.click();
-  await expect(p.locator("h1")).toHaveText("Welcome, Test learner");
 });

@@ -211,10 +211,6 @@
   width: 15px;
   height: 15px;
 }
-.googleEntry {
-  margin-bottom: var(--gap);
-  min-height: 42px;
-}
 .entryPane .alert {
   color: var(--ink);
   margin: 0 0 var(--gap);
@@ -297,30 +293,5 @@
   }
   .entryField input {
     font-size: 16px;
-  }
-}
-.googleEntry .link {
-  display: inline-flex;
-}
-@media (max-height: 670px) {
-  .entryScreen:has(.googleEntry) {
-    --gap: 8px;
-  }
-  .entryPane:has(.googleEntry) > p {
-    display: none;
-  }
-  .entryPane:has(.googleEntry) .googleEntry {
-    margin-block: 8px;
-  }
-}
-@media (max-height: 535px) {
-  .entryPane:has(.googleEntry) {
-    padding-block: 8px;
-  }
-  .entryPane:has(.googleEntry) .entryDivider {
-    margin-block: 3px;
-  }
-  .entryPane:has(.googleEntry) .entryToggle {
-    margin-top: 3px;
   }
 }

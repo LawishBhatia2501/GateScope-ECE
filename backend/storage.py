@@ -6,9 +6,6 @@ from contextlib import closing, contextmanager
 from functools import lru_cache
 
 AUTH_SCHEMA = """
-CREATE TABLE IF NOT EXISTS google_accounts (
-    subject TEXT PRIMARY KEY, owner BIGINT UNIQUE NOT NULL, display_name TEXT NOT NULL
-);
 CREATE TABLE IF NOT EXISTS auth_window (
     client TEXT PRIMARY KEY, bucket BIGINT NOT NULL, attempts INTEGER NOT NULL
 );

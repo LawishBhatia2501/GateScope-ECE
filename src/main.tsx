@@ -185,8 +185,7 @@ function App() {
     [freq, tune] = useState(4),
     [sample, sampleAt] = useState(12),
     [replacement, offer] = useState<Selection>(),
-    [checking, check] = useState(true),
-    [clientId, google] = useState<string>();
+    [checking, check] = useState(true);
   const guest = useRef(false);
   const delta = useRef(0);
   const [reviewFilter, filterReview] = useState<ReviewFilter>("All");
@@ -229,11 +228,8 @@ function App() {
     }
   }
   async function loadProfile() {
-    const data = await api<
-      Omit<State, "catalog"> & { googleClientId?: string }
-    >("state?compact=true");
+    const data = await api<Omit<State, "catalog">>("state?compact=true");
     if (guest.current) return;
-    google(data.googleClientId);
     if (!data.name) return;
     delta.current = data.serverTime - Date.now();
     const catalog = await catalogPromise;
@@ -302,7 +298,6 @@ function App() {
         signedIn={loadProfile}
         checking={checking}
         problem={error}
-        clientId={clientId}
         guest={enterGuest}
       >
         <Wave />

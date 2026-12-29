@@ -1,4 +1,3 @@
-import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -209,95 +208,35 @@ class Sessions(unittest.TestCase):
         self.assertEqual(self.state()["history"], [first])
         self.update(saved, status=409)
 
-    def test_google_configuration_only_exposes_web_client_ids(self):
+    def test_username_registration(self):
         self.post("account", action="logout")
-        for invalid in ["", "wrong-setting", '{"web":{"client_secret":"example"}}']:
-            with patch.dict(os.environ, {"GOOGLE_CLIENT_ID": invalid}):
-                self.assertIsNone(self.state()["googleClientId"])
-                self.post("account", 503, action="google", credential="example")
-        with patch.dict(
-            os.environ, {"GOOGLE_CLIENT_ID": " 123-example.apps.googleusercontent.com "}
-        ):
-            self.assertEqual(
-                self.state()["googleClientId"], "123-example.apps.googleusercontent.com"
-            )
+        password = self.auth["password"]
+        for name in ("ab", "a" * 33, "has space", "me@gmail.com"):
+            self.post("account", 400, action="register", name=name, password=password)
+        self.post("account", 409, action="register", name="TEST_USER", password=password)
+        self.post("account", action="login", name="Test_User", password=password)
+        self.assertEqual(self.state()["name"], self.auth["name"])
 
-    def test_google_token_checks_with_local_signing_key(self):
-        # Exercise the installed verifier, replacing only the public certificate lookup.
-        from cryptography.hazmat.primitives import serialization
-        from cryptography.hazmat.primitives.asymmetric import rsa
-        from google.auth import jwt
-        from google.auth.crypt import RSASigner
-
+    def test_existing_email_login_preserves_progress(self):
+        self.post("journal", target=27)
+        run = self.start(10)
         self.post("account", action="logout")
-        private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-        public = (
-            private.public_key()
-            .public_bytes(
-                serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+        # Reproduce an email-based account from before username-only registration.
+        with api.storage.transaction(api.DB) as c:
+            c.execute(
+                "UPDATE learner SET name=? WHERE name=?",
+                ("old.name@gmail.com", self.auth["name"]),
             )
-            .decode()
+        self.post(
+            "account",
+            action="login",
+            name="Old.Name@gmail.com",
+            password=self.auth["password"],
         )
-        client_id = "123-example.apps.googleusercontent.com"
-        timestamp = api.now() // 1000
-        claims = dict(
-            iss="https://accounts.google.com",
-            aud=client_id,
-            sub="test-learner",
-            email_verified=True,
-            given_name="Study",
-            iat=timestamp - 120,
-            exp=timestamp + 120,
-        )
-        signer = RSASigner(private, key_id="local")
-        with (
-            patch.dict(os.environ, {"GOOGLE_CLIENT_ID": client_id}),
-            patch("google.oauth2.id_token._fetch_certs", return_value={"local": public}),
-        ):
-            for changes in [
-                {"aud": "different-client"},
-                {"iss": "https://invalid.example"},
-                {"exp": timestamp - 60},
-            ]:
-                credential = jwt.encode(signer, {**claims, **changes}).decode()
-                self.post("account", 401, action="google", credential=credential)
-                self.assertFalse(self.client.cookies)
-            self.post(
-                "account", action="google", credential=jwt.encode(signer, claims).decode()
-            )
-            self.assertEqual(self.state()["name"], "Study")
-
-    def test_google_identity_verification_and_account_separation(self):
-        self.post("account", action="logout")
-        data = {"action": "google", "credential": "example"}
-        with patch.dict(os.environ, {"GOOGLE_CLIENT_ID": ""}):
-            self.post("account", 503, **data)
-        with (
-            patch.dict(os.environ, {"GOOGLE_CLIENT_ID": "test.apps.googleusercontent.com"}),
-            patch("google.oauth2.id_token.verify_oauth2_token") as verify,
-        ):
-            verify.side_effect = ValueError("invalid signature")
-            self.post("account", 401, **data)
-            verify.side_effect = None
-            verify.return_value = {
-                "sub": "123",
-                "given_name": "test_user",
-                "email_verified": False,
-            }
-            self.post("account", 401, **data)
-            verify.return_value["email_verified"] = True
-            self.post("account", **data)
-            self.assertEqual(
-                verify.call_args.kwargs["audience"], os.environ["GOOGLE_CLIENT_ID"]
-            )
-            self.assertEqual(self.state()["name"], "test_user")
-            self.post("journal", target=39)
-            self.post("account", action="logout")
-            self.post("account", action="login", **self.auth)
-            self.assertEqual(self.state()["target"], 10)
-            self.post("account", action="logout")
-            self.post("account", **data)
-            self.assertEqual(self.state()["target"], 39)
+        state = self.state()
+        self.assertEqual(state["name"], "old.name")
+        self.assertEqual(state["target"], 27)
+        self.assertEqual(state["active"]["started"], run["started"])
 
     def test_account_isolation(self):
         self.post("journal", question="2025-38", note="remember", bookmark=True)

@@ -73,19 +73,9 @@ For a local installation, progress lives in `study.sqlite` on the computer runni
 
 **Guest mode** keeps answers, bookmarks and notes in memory until you refresh or leave. The grading endpoint checks submitted answers without creating a learner, session cookie or history record. Guest work cannot transfer into an account. Old anonymous cookies no longer grant access to saved records.
 
-**GateScope accounts** accept a username or Gmail address and a separate GateScope password. A Gmail address here is an unverified account name. Never enter a Google password. Registered sessions last up to 30 days.
+**GateScope accounts** save progress across devices on the same deployment. Select **Create account**, choose a username (3–32 letters, digits, underscores or hyphens) and set a unique password of at least 8 characters. No email or external sign-in service is required. Store your password securely because there is no password reset.
 
-### Enable Google sign-in
-
-GateScope only shows the Google button when a web client ID is configured. Password accounts and guest practice remain available if Google doesn't load.
-
-1. Open [Google Auth Platform](https://console.cloud.google.com/auth/clients) and select or create a project. If prompted, complete **Get started** with the app name, support address and audience. For a public app choose **External**.
-2. Under **Clients**, select **Create client → Web application**. Add `https://gatescope-ece.vercel.app` under **Authorized JavaScript origins**. Add `http://localhost:8765` separately for local testing. Use the deployment's actual origin for a fork.
-3. Copy the public **Client ID** ending in `.apps.googleusercontent.com`. The Google Identity Services button uses a popup. It needs no redirect path, client secret or downloaded JSON file.
-4. In Vercel, open the project’s **Settings → Environment Variables**, set `GOOGLE_CLIENT_ID` for Production and redeploy. For local use, set the same environment variable before starting the Python server.
-5. In a private browser window, sign in with Google, bookmark a question, sign out and sign back in with the same Google account. Check that the bookmark returns. If Google restricts the app to test users, configure **Audience** before opening it to more learners.
-
-GateScope verifies the token signature, issuer, audience, expiry and email verification status. A Google account uses its stable Google subject. A matching local username or Gmail address never merges accounts automatically.
+If you previously registered with a Gmail address, sign in with that address and your original GateScope password to continue where you left off. Usernames are case-insensitive and sessions last up to 30 days.
 
 ### Storage and sessions
 

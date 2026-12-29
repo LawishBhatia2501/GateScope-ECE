@@ -60,12 +60,7 @@ async def protect(req: Request, call_next):
     if req.url.path.startswith("/api/"):
         res.headers.setdefault("Cache-Control", "no-store")
     res.headers["X-Content-Type-Options"] = "nosniff"
-    if res.headers.get("content-type", "").startswith("text/html"):
-        # Google Identity Services uses the origin and a cross-origin sign-in popup.
-        res.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-        res.headers["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups"
-    else:
-        res.headers["Referrer-Policy"] = "no-referrer"
+    res.headers["Referrer-Policy"] = "no-referrer"
     return res
 
 
@@ -111,7 +106,7 @@ def access(req, optional=False):
         ).fetchone()
         user = conn.learner(row["owner"]) if row else None
         # Legacy anonymous sessions never grant access to persistent endpoints.
-        if not user or not user["name"]:
+        if not user or not user["name"] or not user["password"]:
             require(optional, "Sign in to save progress.", 401)
             yield conn, None, None
             return
@@ -120,60 +115,9 @@ def access(req, optional=False):
 
 
 class Login(BaseModel):
-    action: Literal["login", "register", "google", "logout"]
+    action: Literal["login", "register", "logout"]
     name: str = Field(default="", max_length=70)
     password: str = Field(default="", max_length=128)
-    credential: str = Field(default="", max_length=8192)
-
-
-def google_client_id():
-    # Never expose a mistakenly pasted secret or downloaded client JSON to browsers.
-    value = os.getenv("GOOGLE_CLIENT_ID", "").strip()
-    if re.fullmatch(r"[a-zA-Z0-9_-]+[.]apps[.]googleusercontent[.]com", value):
-        return value
-    return None
-
-
-def google_identity(credential):
-    client_id = google_client_id()
-    require(client_id, "Google sign-in is not configured.", 503)
-    require(credential, "Missing Google credential.")
-    from functools import partial
-
-    from google.auth.exceptions import GoogleAuthError, TransportError
-    from google.auth.transport.requests import Request as GoogleRequest
-    from google.oauth2.id_token import verify_oauth2_token
-
-    try:
-        claims = verify_oauth2_token(
-            credential, partial(GoogleRequest(), timeout=8), audience=client_id
-        )
-    except TransportError:
-        raise HTTPException(503, "Google verification unavailable. Try again.") from None
-    except (ValueError, GoogleAuthError):
-        raise HTTPException(401, "Google sign-in failed. Please try again.") from None
-    require(
-        claims.get("email_verified") is True and claims.get("sub"),
-        "Use a verified Google account.",
-        401,
-    )
-    return claims["sub"], (claims.get("given_name") or "Google learner")[:32]
-
-
-def google_owner(c, subject, display):
-    # Link only by the Google subject. A local username never proves email ownership.
-    if c.pg:
-        c.execute("SELECT pg_advisory_xact_lock(18, hashtext(?))", (subject,))
-    row = c.execute(
-        "SELECT owner FROM google_accounts WHERE subject=?", (subject,)
-    ).fetchone()
-    if row:
-        return row["owner"]
-    owner = c.execute(
-        "INSERT INTO learner(name) VALUES (?) RETURNING id", ("google:" + subject,)
-    ).fetchone()["id"]
-    c.execute("INSERT INTO google_accounts VALUES (?,?,?)", (subject, owner, display))
-    return owner
 
 
 @app.post("/api/account")
@@ -194,7 +138,6 @@ def account(body: Login, request: Request, response: Response):
             "Too many sign-in attempts. Try again in five minutes.",
             429,
         )
-    identity = google_identity(body.credential) if body.action == "google" else None
     with storage.transaction(DB) as c:
         token = request.cookies.get("scope")
         if body.action == "logout":
@@ -203,20 +146,16 @@ def account(body: Login, request: Request, response: Response):
             return {"ok": True}
         if token:
             signed_in = c.execute(
-                "SELECT 1 FROM sessions s JOIN learner l ON l.id=s.owner WHERE s.token=? AND s.expires>? AND l.name IS NOT NULL",
+                "SELECT 1 FROM sessions s JOIN learner l ON l.id=s.owner WHERE s.token=? AND s.expires>? AND l.name IS NOT NULL AND l.password IS NOT NULL",
                 (token, now()),
             ).fetchone()
             require(not signed_in, "Sign out first.")
-        if identity:
-            session(c, google_owner(c, *identity), request, response)
-            return {"ok": True}
-        require(
-            re.fullmatch(r"[a-zA-Z0-9_-]{3,32}", body.name)
-            or re.fullmatch(
-                r"[a-zA-Z0-9][a-zA-Z0-9.]{1,58}[a-zA-Z0-9]@gmail[.]com", body.name, re.I
-            ),
-            "Use a Gmail address or a 3–32 character username.",
-        )
+        # Existing accounts can still sign in with their original email address.
+        if body.action == "register":
+            require(
+                re.fullmatch(r"[a-zA-Z0-9_-]{3,32}", body.name),
+                "Use 3–32 letters, numbers, underscores or hyphens.",
+            )
         require(len(body.password) >= 8, "Use at least 8 characters for your password.")
         if c.pg and body.action == "register":
             # Serialize simultaneous claims for the same case-insensitive username.
@@ -231,7 +170,11 @@ def account(body: Login, request: Request, response: Response):
                 (body.name, hasher.hash(body.password)),
             ).fetchone()["id"]
         else:
-            require(other is not None, "Invalid username or password.", 401)
+            require(
+                other is not None and other["password"],
+                "Invalid username or password.",
+                401,
+            )
             try:
                 hasher.verify(other["password"], body.password)
             except VerifyMismatchError:
@@ -285,15 +228,8 @@ def state(request: Request, response: Response, compact: bool = False):
                 **({} if compact else {"catalog": CATALOG}),
                 "serverTime": now(),
                 "expired": False,
-                "googleClientId": google_client_id(),
             }
-        name = u["name"]
-        if name.startswith("google:"):
-            name = c.execute(
-                "SELECT display_name FROM google_accounts WHERE owner=?", (u["id"],)
-            ).fetchone()["display_name"]
-        else:
-            name = name.split("@")[0]
+        name = u["name"].split("@")[0]
         expired = bool(a and a["end"] and a["end"] <= now())
         if expired:
             submit(c, u, a)
