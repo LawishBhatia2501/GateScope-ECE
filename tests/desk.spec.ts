@@ -564,3 +564,57 @@ test("earlier EC results count towards accuracy and revision only links existing
   await expect(p.locator(".sheet img")).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("Entry fits laptop windows and phones during sign-in, registration and errors", async ({
+  page: p,
+}) => {
+  await p.route("**/api/account", (route) =>
+    route.fulfill({
+      status: 401,
+      json: { detail: "Invalid username or password." },
+    }),
+  );
+  await p.goto("/");
+  const guest = button(p, "Continue as guest");
+  await expect(guest).toBeVisible();
+  await p.evaluate(() => document.fonts.ready);
+  async function checkWindows() {
+    for (const [width, height] of [
+      [1440, 900],
+      [1366, 768],
+      [1366, 640],
+      [1280, 560],
+      [1024, 500],
+      [800, 600],
+      [375, 667],
+      [360, 600],
+    ]) {
+      await p.setViewportSize({ width, height });
+      const fits = await p.evaluate(() => {
+        const root = document.documentElement;
+        const card = document.querySelector(".entryCard")!;
+        return (
+          root.scrollHeight <= innerHeight &&
+          root.scrollWidth <= innerWidth &&
+          card.scrollHeight <= card.clientHeight &&
+          card.scrollWidth <= card.clientWidth
+        );
+      });
+      expect(fits, "Full form should fit at " + width + " × " + height).toBe(
+        true,
+      );
+      await expect(guest).toBeInViewport({ ratio: 1 });
+    }
+  }
+  await checkWindows();
+  await button(p, "Create account").click();
+  await checkWindows();
+  await button(p, "Sign in").click();
+  await p.getByLabel("Gmail address or username").fill("learner");
+  await p.getByLabel("GateScope password").fill("test-password");
+  await button(p, "Sign in").click();
+  await expect(p.getByRole("alert")).toContainText(
+    "Invalid username or password.",
+  );
+  await checkWindows();
+});

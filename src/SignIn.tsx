@@ -1,5 +1,13 @@
 import { useState, useRef, useEffect, type ReactNode } from "react";
-import { ArrowRight, Eye, EyeOff, UserRound, LockKeyhole } from "lucide-react";
+import {
+  ArrowRight,
+  Eye,
+  EyeOff,
+  UserRound,
+  LockKeyhole,
+  Mail,
+  ShieldCheck,
+} from "lucide-react";
 import { api, description } from "./model";
 import "./entry.css";
 
@@ -96,18 +104,18 @@ export function SignIn({
             <b>ECE</b>
           </div>
           <div className="entryIntro">
-            <div className="overline">GATE preparation</div>
+            <div className="overline">GATE EC preparation</div>
             <h2>
               Practice by topic.
               <br />
               <span>Test yourself.</span>
             </h2>
             <p>
-              Work through past GATE EC papers, then try a timed mock in the
-              exam interface.
+              Solve past papers, take timed mocks and revisit the questions you
+              missed.
             </p>
           </div>
-          {children}
+          <div className="entrySignal">{children}</div>
           <div className="entryStats">
             <div>
               <strong>15</strong>Years of PYQs
@@ -122,7 +130,11 @@ export function SignIn({
         </section>
         <div className="entryPane">
           <h1>{signup ? "Create an account" : "Sign in to GateScope"}</h1>
-          <p>Save your scores, notes and unfinished tests.</p>
+          <p>
+            {signup
+              ? "Keep your progress across devices."
+              : "Save scores, notes and unfinished tests."}
+          </p>
           {clientId && (
             <GoogleButton
               id={clientId}
@@ -140,9 +152,11 @@ export function SignIn({
               });
             }}
           >
-            <label>
-              Gmail address or username
+            <label htmlFor="accountName">Gmail address or username</label>
+            <div className="entryField">
+              <Mail aria-hidden="true" />
               <input
+                id="accountName"
                 name="name"
                 autoCapitalize="none"
                 autoComplete="username"
@@ -151,9 +165,10 @@ export function SignIn({
                 required
                 maxLength={70}
               />
-            </label>
+            </div>
             <label htmlFor="pass">GateScope password</label>
-            <div className="passField">
+            <div className="entryField">
+              <LockKeyhole aria-hidden="true" />
               <input
                 id="pass"
                 name="password"
@@ -176,7 +191,8 @@ export function SignIn({
               </button>
             </div>
             <small className="privacy">
-              <LockKeyhole /> Never enter your Google password here.
+              <ShieldCheck aria-hidden="true" /> Never enter your Google
+              password here.
             </small>
             {(error || problem) && (
               <div className="alert" role="alert">
@@ -197,6 +213,7 @@ export function SignIn({
               <button
                 className="link"
                 type="button"
+                disabled={busy}
                 onClick={() => {
                   warn("");
                   toggle(!signup);
@@ -213,7 +230,7 @@ export function SignIn({
             Continue as guest
           </button>
           <small className="guestInfo">
-            Guest work disappears when you refresh or leave.
+            Guest progress clears on refresh or exit.
           </small>
         </div>
       </div>
