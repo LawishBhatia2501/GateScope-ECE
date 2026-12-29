@@ -618,3 +618,82 @@ test("Entry fits laptop windows and phones during sign-in, registration and erro
   );
   await checkWindows();
 });
+
+test("Entry retries Google loading, resizes the provider button and submits the credential", async ({
+  page: p,
+}) => {
+  const clientId = "123-example.apps.googleusercontent.com";
+  let signedIn = false;
+  await p.route("**/api/state?compact=true", async (route) => {
+    const profile = await route.fetch();
+    await route.fulfill({
+      json: {
+        ...(await profile.json()),
+        googleClientId: clientId,
+        name: signedIn ? "Test learner" : null,
+      },
+    });
+  });
+  let blocked = true;
+  await p.route("https://accounts.google.com/gsi/client", async (route) => {
+    if (blocked) return route.abort();
+    // Simulate only the provider in Chromium. Server token checks run separately.
+    await route.fulfill({
+      contentType: "application/javascript",
+      body: `
+      window.google={accounts:{id:{
+        initialize(options){this.options=options},
+        renderButton(parent,{width}){
+          const button=document.createElement("button");
+          button.dataset.client=this.options.client_id;
+          button.textContent="Continue with Google";
+          button.style.cssText="height:40px;width:"+width+"px";
+          button.onclick=()=>this.options.callback({credential:"test-id-token"});
+          parent.append(button);
+        }
+      }}};
+    `,
+    });
+  });
+  await p.route("**/api/account", async (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      action: "google",
+      credential: "test-id-token",
+    });
+    expect(route.request().headers()["x-gatescope"]).toBe("1");
+    signedIn = true;
+    await route.fulfill({ json: { ok: true } });
+  });
+  await p.goto("/");
+  await expect(button(p, "Continue as guest")).toBeEnabled();
+  await expect(button(p, "Sign in")).toBeEnabled();
+  await expect(button(p, "Retry")).toBeVisible();
+  blocked = false;
+  await button(p, "Retry").click();
+  const google = button(p, "Continue with Google");
+  await expect(google).toHaveAttribute("data-client", clientId);
+  await p.evaluate(() => document.fonts.ready);
+  for (const [width, height] of [
+    [1366, 640],
+    [1280, 560],
+    [1024, 480],
+    [375, 667],
+  ]) {
+    await p.setViewportSize({ width, height });
+    await expect
+      .poll(() =>
+        google.evaluate(
+          (el) => el.clientWidth === el.parentElement!.clientWidth,
+        ),
+      )
+      .toBe(true);
+    await expect(button(p, "Continue as guest")).toBeInViewport({ ratio: 1 });
+    expect(
+      await p.evaluate(
+        () => document.documentElement.scrollHeight - innerHeight,
+      ),
+    ).toBe(0);
+  }
+  await google.click();
+  await expect(p.locator("h1")).toHaveText("Welcome, Test learner");
+});

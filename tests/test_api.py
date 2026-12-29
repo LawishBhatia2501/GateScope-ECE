@@ -209,6 +209,64 @@ class Sessions(unittest.TestCase):
         self.assertEqual(self.state()["history"], [first])
         self.update(saved, status=409)
 
+    def test_google_configuration_only_exposes_web_client_ids(self):
+        self.post("account", action="logout")
+        for invalid in ["", "wrong-setting", '{"web":{"client_secret":"example"}}']:
+            with patch.dict(os.environ, {"GOOGLE_CLIENT_ID": invalid}):
+                self.assertIsNone(self.state()["googleClientId"])
+                self.post("account", 503, action="google", credential="example")
+        with patch.dict(
+            os.environ, {"GOOGLE_CLIENT_ID": " 123-example.apps.googleusercontent.com "}
+        ):
+            self.assertEqual(
+                self.state()["googleClientId"], "123-example.apps.googleusercontent.com"
+            )
+
+    def test_google_token_checks_with_local_signing_key(self):
+        # Exercise the installed verifier, replacing only the public certificate lookup.
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import rsa
+        from google.auth import jwt
+        from google.auth.crypt import RSASigner
+
+        self.post("account", action="logout")
+        private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        public = (
+            private.public_key()
+            .public_bytes(
+                serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+            )
+            .decode()
+        )
+        client_id = "123-example.apps.googleusercontent.com"
+        timestamp = api.now() // 1000
+        claims = dict(
+            iss="https://accounts.google.com",
+            aud=client_id,
+            sub="test-learner",
+            email_verified=True,
+            given_name="Study",
+            iat=timestamp - 120,
+            exp=timestamp + 120,
+        )
+        signer = RSASigner(private, key_id="local")
+        with (
+            patch.dict(os.environ, {"GOOGLE_CLIENT_ID": client_id}),
+            patch("google.oauth2.id_token._fetch_certs", return_value={"local": public}),
+        ):
+            for changes in [
+                {"aud": "different-client"},
+                {"iss": "https://invalid.example"},
+                {"exp": timestamp - 60},
+            ]:
+                credential = jwt.encode(signer, {**claims, **changes}).decode()
+                self.post("account", 401, action="google", credential=credential)
+                self.assertFalse(self.client.cookies)
+            self.post(
+                "account", action="google", credential=jwt.encode(signer, claims).decode()
+            )
+            self.assertEqual(self.state()["name"], "Study")
+
     def test_google_identity_verification_and_account_separation(self):
         self.post("account", action="logout")
         data = {"action": "google", "credential": "example"}

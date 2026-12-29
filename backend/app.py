@@ -60,7 +60,12 @@ async def protect(req: Request, call_next):
     if req.url.path.startswith("/api/"):
         res.headers.setdefault("Cache-Control", "no-store")
     res.headers["X-Content-Type-Options"] = "nosniff"
-    res.headers["Referrer-Policy"] = "no-referrer"
+    if res.headers.get("content-type", "").startswith("text/html"):
+        # Google Identity Services uses the origin and a cross-origin sign-in popup.
+        res.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        res.headers["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups"
+    else:
+        res.headers["Referrer-Policy"] = "no-referrer"
     return res
 
 
@@ -121,16 +126,28 @@ class Login(BaseModel):
     credential: str = Field(default="", max_length=8192)
 
 
+def google_client_id():
+    # Never expose a mistakenly pasted secret or downloaded client JSON to browsers.
+    value = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+    if re.fullmatch(r"[a-zA-Z0-9_-]+[.]apps[.]googleusercontent[.]com", value):
+        return value
+    return None
+
+
 def google_identity(credential):
-    client_id = os.getenv("GOOGLE_CLIENT_ID")
+    client_id = google_client_id()
     require(client_id, "Google sign-in is not configured.", 503)
     require(credential, "Missing Google credential.")
+    from functools import partial
+
     from google.auth.exceptions import GoogleAuthError, TransportError
     from google.auth.transport.requests import Request as GoogleRequest
     from google.oauth2.id_token import verify_oauth2_token
 
     try:
-        claims = verify_oauth2_token(credential, GoogleRequest(), audience=client_id)
+        claims = verify_oauth2_token(
+            credential, partial(GoogleRequest(), timeout=8), audience=client_id
+        )
     except TransportError:
         raise HTTPException(503, "Google verification unavailable. Try again.") from None
     except (ValueError, GoogleAuthError):
@@ -268,7 +285,7 @@ def state(request: Request, response: Response, compact: bool = False):
                 **({} if compact else {"catalog": CATALOG}),
                 "serverTime": now(),
                 "expired": False,
-                "googleClientId": os.getenv("GOOGLE_CLIENT_ID") or None,
+                "googleClientId": google_client_id(),
             }
         name = u["name"]
         if name.startswith("google:"):

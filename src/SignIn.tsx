@@ -30,34 +30,89 @@ function GoogleButton({
   const callback = useRef(login);
   callback.current = login;
   const [failed, fail] = useState(false);
+  const [attempt, retry] = useState(0);
   useEffect(() => {
+    const host = node.current;
+    if (!host) return;
+    let active = true;
+    let observer: ResizeObserver | undefined;
+    const unavailable = () => {
+      if (!active) return;
+      active = false;
+      observer?.disconnect();
+      host.replaceChildren();
+      fail(true);
+    };
+    const timer = window.setTimeout(unavailable, 10000);
     const script = document.createElement("script");
     script.src = "https://accounts.google.com/gsi/client";
     script.async = true;
     script.referrerPolicy = "strict-origin-when-cross-origin";
     script.onload = () => {
+      if (!active) return;
+      clearTimeout(timer);
       const client = (
         window as Window & { google?: { accounts: { id: GoogleIdentity } } }
-      ).google?.accounts.id;
-      if (!client || !node.current) return fail(true);
-      client.initialize({
-        client_id: id,
-        callback: ({ credential }) => callback.current(credential),
-      });
-      client.renderButton(node.current, {
-        size: "large",
-        theme: "outline",
-        text: "continue_with",
-        width: Math.min(node.current.clientWidth, 395),
-      });
+      ).google?.accounts?.id;
+      if (!client) return unavailable();
+      try {
+        client.initialize({
+          client_id: id,
+          callback: ({ credential }) => {
+            if (active && credential) callback.current(credential);
+          },
+        });
+        // Google renders a fixed-width iframe. Resize it after a window change.
+        let lastWidth = 0;
+        observer = new ResizeObserver(() => {
+          const width = Math.min(host.clientWidth, 400);
+          if (!active || !width || width === lastWidth) return;
+          lastWidth = width;
+          host.replaceChildren();
+          try {
+            client.renderButton(host, {
+              size: "large",
+              theme: "outline",
+              text: "continue_with",
+              width,
+            });
+          } catch {
+            unavailable();
+          }
+        });
+        observer.observe(host);
+      } catch {
+        unavailable();
+      }
     };
-    script.onerror = () => fail(true);
+    script.onerror = unavailable;
     document.head.append(script);
-    return () => script.remove();
-  }, [id]);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      observer?.disconnect();
+      host.replaceChildren();
+      script.remove();
+    };
+  }, [id, attempt]);
   return (
-    <div ref={node} className="googleEntry">
-      {failed && <small>Google sign-in is unavailable. Reload to retry.</small>}
+    <div className="googleEntry">
+      <div ref={node} hidden={failed} />
+      {failed && (
+        <small role="status">
+          Google sign-in is unavailable.{" "}
+          <button
+            className="link"
+            type="button"
+            onClick={() => {
+              fail(false);
+              retry((n) => n + 1);
+            }}
+          >
+            Retry
+          </button>
+        </small>
+      )}
     </div>
   );
 }
